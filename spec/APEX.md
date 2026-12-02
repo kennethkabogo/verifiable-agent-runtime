@@ -1,4 +1,4 @@
-# APEX — Attested Proof of EXecution
+# APEX: Attested Proof of EXecution
 ## Specification v2.10.0
 
 **Status:** Draft  
@@ -10,7 +10,7 @@
 
 ## Abstract
 
-APEX defines a cryptographic wire format and verification protocol for producing tamper-evident, hardware-rooted proofs of AI agent execution. An APEX-compliant runtime produces an **Evidence Bundle** — a structured, signed record binding the agent's identity, actions, and outputs to a silicon-level measurement that any third party can verify independently, without trusting the operator or the host.
+APEX defines a cryptographic wire format and verification protocol for producing tamper-evident, hardware-rooted proofs of AI agent execution. An APEX-compliant runtime produces an **Evidence Bundle**: a structured, signed record binding the agent's identity, actions, and outputs to a silicon-level measurement that any third party can verify independently, without trusting the operator or the host.
 
 APEX is designed to be runtime-agnostic. The reference implementation is VAR (Verifiable Agent Runtime). Any runtime that produces APEX-compliant bundles can interoperate with APEX-compliant verifiers and settlement systems.
 
@@ -24,7 +24,7 @@ APEX is designed to be runtime-agnostic. The reference implementation is VAR (Ve
 | **Host** | The parent instance operating the enclave. Treated as untrusted. |
 | **Operator** | The entity running the enclave. Treated as untrusted by the verifier. |
 | **Auditor** | Any third party performing independent verification of an Evidence Bundle. |
-| **PCR** | Platform Configuration Register — a hardware measurement of the enclave image. |
+| **PCR** | Platform Configuration Register: a hardware measurement of the enclave image. |
 | **Session** | A single continuous agent execution, identified by a UUID v4. |
 | **Segment** | A contiguous slice of a session bounded by a single attestation quote. Sessions may span multiple segments across hibernate/resume cycles. |
 | **Bootstrap Nonce** | The initial state of the L1 hash chain, derived from hardware attestation. |
@@ -41,7 +41,7 @@ APEX is designed to be runtime-agnostic. The reference implementation is VAR (Ve
 
 2. **Operator untrusted.** An APEX verifier MUST NOT require trust in the operator to complete verification. All cryptographic material necessary for verification is embedded in the bundle or published by the hardware vendor.
 
-3. **No gaps tolerated.** Any gap in the evidence chain — missing output, reordered packets, or a broken hash link — MUST cause verification to fail. Partial verification is not defined.
+3. **No gaps tolerated.** Any gap in the evidence chain (missing output, reordered packets, or a broken hash link) MUST cause verification to fail. Partial verification is not defined.
 
 4. **Settlement is a first-class primitive.** APEX bundles may include a Settlement Block. A settlement system that consumes APEX bundles MUST gate fund release on a verified terminal digest. No valid attestation means no payout.
 
@@ -98,11 +98,11 @@ Verifiers MUST select the derivation formula based on the bundle's SpecVersion M
 
 For unconstrained v2.8+ bundles, AllowedFunctionsHash is zero-filled (`0x00 × 32`). The nonce is still derived with the zero-filled value, binding the unconstrained declaration to hardware at session origin.
 
-This construction binds the initial chain state to a specific hardware attestation, a specific session UUID, and the declared function constraint set — all in a single value that anchors the entire L1 chain. An auditor who independently recomputes this value confirms that the constraint commitment was locked inside the enclave before any agent action occurred.
+This construction binds the initial chain state to a specific hardware attestation, a specific session UUID, and the declared function constraint set, all in a single value that anchors the entire L1 chain. An auditor who independently recomputes this value confirms that the constraint commitment was locked inside the enclave before any agent action occurred.
 
 ### 3.2 AllowedFunctions Commitment
 
-The `AllowedFunctionsHash` field declares the set of functions the enclave will accept at dispatch time. It is committed at session initialization — before the first agent call — and is included in the BootstrapNonce derivation (§3.1), making it immutable for the life of the session.
+The `AllowedFunctionsHash` field declares the set of functions the enclave will accept at dispatch time. It is committed at session initialization, before the first agent call, and is included in the BootstrapNonce derivation (§3.1), making it immutable for the life of the session.
 
 A non-zero `AllowedFunctionsHash` places the bundle in **constrained mode**. The full protocol is defined in §15. In summary:
 
@@ -199,13 +199,13 @@ Each cell contributes exactly 11 bytes per codepoint. Multi-codepoint grapheme c
 | Magic | `[4]u8` | `"APXE"` (`0x41 0x50 0x58 0x45`) |
 | FormatVer | `u8` | Packet format version. Current: `0x01` |
 | Sequence | `u64` LE | Monotonically increasing, starting at 1. No gaps permitted. |
-| PrevL1Hash | `[32]u8` | `L1[n-1]` — enables gap detection |
+| PrevL1Hash | `[32]u8` | `L1[n-1]`; enables gap detection |
 | L1Hash | `[32]u8` | `L1[n]` |
 | L2Hash | `[32]u8` | Terminal state at emission time |
 | ActionType | `u8` | See §5.4. Validated by verifier but not included in signature scope. |
 | PayloadLen | `u32` LE | Byte length of payload (0 in snapshot mode) |
 | Payload | `[PayloadLen]u8` | Raw terminal data (empty in snapshot mode) |
-| Signature | `[64]u8` | Ed25519 over 161-byte message — §5.5 |
+| Signature | `[64]u8` | Ed25519 over 161-byte message (§5.5) |
 
 ### 5.4 Action Types
 
@@ -225,7 +225,7 @@ Unknown action types MUST cause verification to fail. Implementers MUST NOT sile
 
 ### 5.5 Signature Scope
 
-The enclave signs a fixed-length 161-byte message. ActionType is a packet field (§5.3) but is NOT included in the signed scope — it is validated by the verifier as a parsing step (§8 Step 5).
+The enclave signs a fixed-length 161-byte message. ActionType is a packet field (§5.3) but is NOT included in the signed scope; it is validated by the verifier as a parsing step (§8 Step 5).
 
 | Offset | Size | Field |
 |---:|---:|:---|
@@ -277,8 +277,7 @@ that bounds the elapsed wall-clock time at each hibernate boundary.
 | t | `u32` LE | Argon2id time parameter (iterations). MUST be ≥ 3. |
 | p | `u8` | Argon2id parallelism. MUST equal 1. Values ≠ 1 are non-conformant and MUST be rejected. |
 
-**Argon2id input derivation.** The verifier derives the Argon2id input from chain state — it
-is not stored in the packet:
+**Argon2id input derivation.** The verifier derives the Argon2id input from chain state rather than storing it in the packet:
 
 ```
 argon_input = LastEvidenceL1Hash ‖ SessionID ‖ Sequence (u64 LE)
@@ -292,40 +291,25 @@ profile minimum. `p = 1` is fixed (not a floor) because parallelism defeats the 
 property: the temporal proof is only meaningful if the computation cannot be accelerated by
 adding cores. A TEMPORAL_PROOF with `p ≠ 1` MUST be rejected by the verifier at Step 11.
 
-**Performance note.** Implementers SHOULD benchmark Argon2id at the floor parameters
-(`m=65536, t=3, p=1`) inside their TEE platform before finalising deployment params.
-On AWS Nitro Enclave (2 vCPU, 512 MiB), measured latency at the floor on 2026-07-04
-hardware was **~170 ms** (median 169.8 ms, mean 169.4 ms, min 167.1 ms, max 172.9 ms;
-n=5 runs on the host instance sharing physical CPUs with the enclave). Because 170 ms
-falls below the 200 ms practical security floor and bumping `t` would only increase
-wall-clock time without increasing the memory footprint an attacker must allocate, the
-reference implementation uses **`m=131072` (128 MiB)**, measured at ~445 ms median
-(mean 446.65 ms, p50 444.81 ms, p95 458.69 ms; n=7 runs inside a production-mode
-enclave with real NSM attestation enabled) — enclave vCPUs have reduced memory
-bandwidth relative to the host, so actual latency exceeds the host-only projection.
-This directly strengthens the memory-hardness property Argon2id was designed for.
-Downstream integrators SHOULD treat 500 ms as the practical upper bound per checkpoint
-on this hardware class; if measured latency significantly exceeds 500 ms,
-params MAY be adjusted within the normative floor, but such bundles MUST be flagged as
-non-standard-floor in a future registry extension.
+**Performance note.** Implementers SHOULD benchmark Argon2id at the floor parameters (`m=65536, t=3, p=1`) inside their TEE platform before finalising deployment params. On AWS Nitro Enclave (2 vCPU, 512 MiB) with 2026-07-04 hardware, measured latency at the floor was approximately 170 ms median (n=5 runs; host instance, CPUs shared with enclave). Because this falls below the 200 ms practical security floor, the reference implementation uses `m=131072` (128 MiB), which measured approximately 445 ms median inside a production-mode enclave with NSM attestation enabled (n=7 runs). Enclave vCPUs have reduced memory bandwidth relative to the host, so actual latency will exceed host-only projections. Downstream integrators SHOULD treat 500 ms as the practical upper bound per checkpoint on this hardware class; if measured latency significantly exceeds 500 ms, params MAY be adjusted within the normative floor, but such bundles MUST be flagged as non-standard-floor in a future registry extension.
 
 ---
 
 ### 5.8 External Decision Payload
 
-For `SECRET_ACCESS` packets (`0x03`), the payload carries an **ExternalDecision** record: evidence that a named external provider approved or denied the agent's request for a credential or secret. This packet type is provider-agnostic — `ProviderRef` identifies which provider made the decision; the payload schema does not change for different providers.
+For `SECRET_ACCESS` packets (`0x03`), the payload carries an **ExternalDecision** record: evidence that a named external provider approved or denied the agent's request for a credential or secret. This packet type is provider-agnostic; `ProviderRef` identifies which provider made the decision and the payload schema does not change for different providers.
 
 #### 5.8.1 Evidentiary Tiers
 
 Fields in this payload fall into two tiers with different evidentiary weight. Both tiers are covered by the APEX enclave signature (§5.5), making the full payload tamper-evident. Only the **witnessed** tier is independently verifiable without trusting the agent's own claims.
 
-**Witnessed** — a verifier can confirm these without trusting the agent:
+**Witnessed:** a verifier can confirm these without trusting the agent:
 
 - The identity of the provider that made the decision (`ProviderRef`)
 - The decision itself (`Decision`)
 - The provider's cryptographic signature (`ProviderSigAlg`, `ProviderSignature`)
 
-**Self-reported** — preserved faithfully in the provider signature scope and therefore tamper-evident after signing, but NOT independently verified by APEX:
+**Self-reported:** preserved faithfully in the provider signature scope and therefore tamper-evident after signing, but NOT independently verified by APEX:
 
 - The credential being accessed (`CredentialRef`)
 - The agent's scope assertion (`RequestedScope`)
@@ -365,7 +349,7 @@ provider_signed_scope =
   ‖ PrevL1Hash           (32 bytes, the PrevL1Hash field of this SECRET_ACCESS packet)
 ```
 
-`ProviderSigAlg` is included in the signed scope so that the algorithm identifier is structurally bound to the signature it governs. Without this binding, the algorithm field in the payload could be altered to a different algorithm while the signature bytes remain valid — enabling algorithm-confusion attacks of the class seen in JWT `alg` header manipulation. Including it in the scope makes any such alteration produce a verification failure.
+`ProviderSigAlg` is included in the signed scope so that the algorithm identifier is structurally bound to the signature it governs. Without this binding, the algorithm field in the payload could be altered to a different algorithm while the signature bytes remain valid, enabling algorithm-confusion attacks of the class seen in JWT `alg` header manipulation. Including it in the scope makes any such alteration produce a verification failure.
 
 `SessionID` and `PrevL1Hash` together bind the provider's decision to a specific session and chain position, preventing replay of a valid provider approval from one session or position into another.
 
@@ -380,10 +364,10 @@ A verifier processing a `SECRET_ACCESS` packet with an ExternalDecision payload 
 3. Reconstruct `provider_signed_scope` (§5.8.3).
 4. Verify `ProviderSignature` over `provider_signed_scope` using the resolved public key and `ProviderSigAlg`. A signature verification failure MUST cause the overall bundle verification to fail.
 5. Assert `Decision` is `0x00` or `0x01`. Other values MUST cause verification to fail.
-6. Record the `Decision` value in the verification report. A `Decision` of `0x00` (DENY) does not by itself invalidate the Evidence Chain — the chain records what happened, including denied requests. Higher-level policy MAY reject a session containing a DENY decision.
+6. Record the `Decision` value in the verification report. A `Decision` of `0x00` (DENY) does not by itself invalidate the Evidence Chain; the chain records what happened, including denied requests. Higher-level policy MAY reject a session containing a DENY decision.
 7. Treat `CredentialRef` and `RequestedScope` as self-reported (§5.8.1): confirm their byte contents are consistent with the provider-signed scope, but do not assert their semantic accuracy.
 
-**Open question — human-in-the-loop approvals.** A human approval delivered through a channel that produces a signed, attributable decision (e.g. a hardware approval token or a signed authorisation from a delegated human reviewer) fits the ExternalDecision schema without modification: `ProviderRef` identifies the human-approval channel, `Decision` carries the approval or denial, and the rest of the schema applies unchanged. Defining standard `ProviderRef` conventions for human-approval channels is left as an open question for a future revision.
+**Open question: human-in-the-loop approvals.** A human approval delivered through a channel that produces a signed, attributable decision (e.g. a hardware approval token or a signed authorisation from a delegated human reviewer) fits the ExternalDecision schema without modification: `ProviderRef` identifies the human-approval channel, `Decision` carries the approval or denial, and the rest of the schema applies unchanged. Defining standard `ProviderRef` conventions for human-approval channels is left as an open question for a future revision.
 
 #### 5.8.5 Integration Completeness Requirement
 
@@ -430,14 +414,14 @@ Emitted once, after the final Evidence Packet (and Settlement Block if present).
 
 `PolicyHash` records which compliance policy the enclave evaluated against the execution trace. It is committed into `BundleHash` before `SealSig` is computed, making it tamper-evident: any change to the policy hash invalidates the seal signature.
 
-- **Non-zero**: the enclave evaluated a policy with this SHA-256 digest. A verifier MAY compare this value against an expected policy hash to confirm that a specific policy — not an arbitrary or swapped one — governed the session.
+- **Non-zero**: the enclave evaluated a policy with this SHA-256 digest. A verifier MAY compare this value against an expected policy hash to confirm that the session was governed by a specific policy and not an arbitrary or swapped one.
 - **Zero-filled** (`0x00 × 32`): no policy was evaluated. Verifiers MUST NOT treat a zero-filled PolicyHash as satisfying a non-zero expected hash. Verifiers MAY emit a warning on zero-filled PolicyHash when a policy was expected.
 
 The policy bytes themselves are not transmitted in the bundle. The verifier is expected to hold the canonical policy bytes out-of-band and recompute `SHA-256(policy_bytes)` for comparison. This is the same trust model as `AllowedFunctionsHash` in §3.2.
 
-**Canonical serialization requirement**: `policy_bytes` MUST be the raw bytes of the policy document as loaded from disk or received from the operator — not any parsed or re-serialized form. The enclave and the operator hash the same byte sequence, so both can verify independently without agreeing on a serialization format.
+**Canonical serialization requirement**: `policy_bytes` MUST be the raw bytes of the policy document as loaded from disk or received from the operator, not any parsed or re-serialized form. The enclave and the operator hash the same byte sequence, so both can verify independently without agreeing on a serialization format.
 
-**Magic byte disambiguation**: The `BUNDLE_SEAL` protocol line carries `magic=APXZ` as a line-type discriminator (distinct from the `BUNDLE_HEADER` magic `APXB`). The `BundleHash` preimage uses `"APXB"` unconditionally — implementations MUST take the preimage prefix from the `BUNDLE_HEADER` tag, not from the `BUNDLE_SEAL` line. Deriving the preimage prefix from `APXZ` produces an invalid `BundleHash`. The three distinct magic values in one bundle record (`APXB` in the header and preimage, `APXZ` on the seal line, `APXT` on the settlement line) each serve a different purpose; only the header magic enters any cryptographic computation.
+**Magic byte disambiguation**: The `BUNDLE_SEAL` protocol line carries `magic=APXZ` as a line-type discriminator (distinct from the `BUNDLE_HEADER` magic `APXB`). The `BundleHash` preimage uses `"APXB"` unconditionally; implementations MUST take the preimage prefix from the `BUNDLE_HEADER` tag, not from the `BUNDLE_SEAL` line. Deriving the preimage prefix from `APXZ` produces an invalid `BundleHash`. The three distinct magic values in one bundle record (`APXB` in the header and preimage, `APXZ` on the seal line, `APXT` on the settlement line) each serve a different purpose; only the header magic enters any cryptographic computation.
 
 **Verifier check (optional, for policy-gated flows):**
 ```
@@ -452,12 +436,12 @@ if expected_policy_hash is set:
 
 An APEX verifier MUST perform all steps in order. Failure at any step MUST abort with an error. Partial verification is not defined.
 
-### Step 1 — Parse and validate the Bundle Header
+### Step 1: Parse and validate the Bundle Header
 - Assert Magic == `"APXB"`
 - Assert SpecVersion MAJOR <= implemented MAJOR
 - Assert BundleID is a valid UUID v4
 
-### Step 2 — Validate each Segment Header
+### Step 2: Validate each Segment Header
 For each segment:
 1. Parse AttestationDoc as COSE_Sign1 (RFC 8152)
 2. Verify COSE signature using the TEE vendor root CA
@@ -465,7 +449,7 @@ For each segment:
 4. Assert `PCRCommitment == SHA-256(PCR0 ‖ PCR1 ‖ PCR2)`
 5. Assert SessionPub is present in AttestationDoc `public_key` field
 
-### Step 3 — Reconstruct the Bootstrap Nonce
+### Step 3: Reconstruct the Bootstrap Nonce
 
 Select the derivation formula based on SpecVersion:
 
@@ -476,7 +460,7 @@ Select the derivation formula based on SpecVersion:
 assert expected == BundleHeader.BootstrapNonce
 ```
 
-### Step 3.5 — Verify AllowedFunctions commitment (v2.8+ constrained bundles only)
+### Step 3.5: Verify AllowedFunctions commitment (v2.8+ constrained bundles only)
 
 Skip this step if SpecVersion MINOR < 8 or if `BundleHeader.AllowedFunctionsHash` is zero-filled.
 
@@ -484,9 +468,9 @@ Skip this step if SpecVersion MINOR < 8 or if `BundleHeader.AllowedFunctionsHash
 2. Assert `SHA-256(manifest_bytes) == BundleHeader.AllowedFunctionsHash`.
 3. For each EXEC packet in the Evidence Chain, extract the recorded function name and assert it appears in the manifest. Any EXEC packet whose function name is absent from the manifest MUST cause verification to fail.
 
-### Step 3.6 — Verify Attestation Timestamp
+### Step 3.6: Verify Attestation Timestamp
 
-Skip this step if `Segment[0]` is a simulation-mode bundle (§11) — the attestation document is a placeholder and carries no real timestamp. Skip this step if `BundleHeader.CreatedAt` is zero — the bundle predates this field.
+Skip this step if `Segment[0]` is a simulation-mode bundle (§11): the attestation document is a placeholder with no real timestamp. Also skip if `BundleHeader.CreatedAt` is zero; the bundle predates this field.
 
 1. From `Segment[0].AttestationDoc` (the COSE_Sign1 payload parsed in Step 2), extract the `timestamp` field (milliseconds since Unix epoch, u64).
 2. Convert to nanoseconds: `attest_ns = AttestationDoc.timestamp × 1,000,000`.
@@ -495,9 +479,9 @@ Skip this step if `Segment[0]` is a simulation-mode bundle (§11) — the attest
 
 This step verifies that the bundle's stated creation time is consistent with the wall-clock time recorded by the TEE vendor in the attestation document. Because the attestation document is signed by the TEE vendor root CA (verified in Step 2), `AttestationDoc.timestamp` cannot be backdated by the operator or agent. This upgrades wall-clock freshness from "available in the attestation document" to a normative, verified property.
 
-**Note:** Only `Segment[0].AttestationDoc` is checked. Resumed segments carry later attestations that correctly post-date `BundleHeader.CreatedAt` — checking them against the original CreatedAt would cause false failures on legitimate multi-segment bundles.
+**Note:** Only `Segment[0].AttestationDoc` is checked. Resumed segments carry later attestations that correctly post-date `BundleHeader.CreatedAt`; checking them against the original CreatedAt would cause false failures on legitimate multi-segment bundles.
 
-### Step 4 — Verify chain continuity
+### Step 4: Verify chain continuity
 ```
 assert Packet[1].PrevL1Hash == BundleHeader.BootstrapNonce
 for n in 2..N:
@@ -507,19 +491,19 @@ for n in 2..N:
 
 For multi-segment bundles, apply this check within each segment independently. Cross-segment continuity is verified in Step 10.
 
-### Step 5 — Verify each packet signature
+### Step 5: Verify each packet signature
 For each packet:
 1. Identify the segment whose index covers this packet's sequence number
 2. Reconstruct the 161-byte message (§5.5)
 3. `Ed25519_Verify(segment.SessionPub, msg_161, Packet[n].Signature)`
-4. Assert ActionType is a known value (§5.4) — field validation, not part of signed scope
+4. Assert ActionType is a known value (§5.4); this is field validation and is not part of the signed scope
 
-### Step 6 — Verify the Terminal Digest
+### Step 6: Verify the Terminal Digest
 ```
 assert BundleSeal.TerminalDigest == SHA-256(concat(Packet[1..N].Signature))
 ```
 
-### Step 7 — Verify the Bundle Seal
+### Step 7: Verify the Bundle Seal
 
 Select the BundleHash preimage based on SpecVersion:
 
@@ -537,31 +521,31 @@ Then in both cases:
 Ed25519_Verify(last_segment.SessionPub, BundleSeal.BundleHash, BundleSeal.SealSig)
 ```
 
-### Step 8 — Verify Settlement Block (if present)
+### Step 8: Verify Settlement Block (if present)
 ```
 assert Settlement.TerminalDigest == BundleSeal.TerminalDigest
 Ed25519_Verify(last_segment.SessionPub, EscrowID ‖ Amount ‖ Currency ‖ TerminalDigest, Settlement.SettlementSig)
 ```
 
-### Step 9 — L2 Verification (Optional)
+### Step 9: L2 Verification (Optional)
 Replay the PTY stream through a VT-compatible parser, compute L2 over the resulting grid (§5.2), and assert it matches each packet's L2Hash. This confirms the signed terminal state corresponds to the actual visible output.
 
-### Step 10 — Verify segment boundaries (multi-segment bundles only)
+### Step 10: Verify segment boundaries (multi-segment bundles only)
 If the bundle contains more than one segment, for each boundary between segment N and segment N+1:
 
 1. Assert the first packet of segment N+1 has ActionType == SESSION_RESUME (`0x07`). Do not infer segment boundaries from timing gaps alone.
 2. Assert `first_packet(segment[N+1]).PrevL1Hash == last_evidence_packet(segment[N]).L1Hash`.
 3. Assert sequence numbers are strictly monotonically increasing across the boundary: `first_packet(segment[N+1]).Sequence == last_packet(segment[N]).Sequence + 1`. No reset is permitted.
-4. WARN if the timestamp gap between `last_packet(segment[N])` and `first_packet(segment[N+1])` exceeds the configured threshold (implementation default: 3600 seconds). Do not FAIL — a crash recovery gap is expected and legitimate. The WARN surfaces the gap for audit without invalidating an otherwise intact chain.
+4. WARN if the timestamp gap between `last_packet(segment[N])` and `first_packet(segment[N+1])` exceeds the configured threshold (implementation default: 3600 seconds). Do not FAIL; a crash recovery gap is expected and legitimate. The WARN surfaces the gap for audit without invalidating an otherwise intact chain.
 
-### Step 11 — Verify TEMPORAL_PROOF packets at segment boundaries (multi-segment bundles only)
+### Step 11: Verify TEMPORAL_PROOF packets at segment boundaries (multi-segment bundles only)
 
 For each boundary between segment N and segment N+1, let `tp_seq = last_evidence_packet(segment[N]).Sequence + 1`.
 
-**Rule A — TEMPORAL_PROOF present at `tp_seq`:**
+**Rule A: TEMPORAL_PROOF present at `tp_seq`:**
 
 1. Assert `packet[tp_seq].ActionType == TEMPORAL_PROOF` (`0x09`).
-2. Assert `packet[tp_seq].p == 1`. If `p ≠ 1`, FAIL — non-conformant parallelism.
+2. Assert `packet[tp_seq].p == 1`. If `p ≠ 1`, FAIL: non-conformant parallelism.
 3. Assert `packet[tp_seq].m ≥ 65536` and `packet[tp_seq].t ≥ 3`. If below floor, FAIL.
 4. Derive `argon_input = last_evidence_packet(segment[N]).L1Hash ‖ SessionID ‖ tp_seq (u64 LE)`.
 5. Re-run `Argon2id(argon_input, m=packet[tp_seq].m, t=packet[tp_seq].t, p=1)`.
@@ -569,15 +553,15 @@ For each boundary between segment N and segment N+1, let `tp_seq = last_evidence
 7. If the sealed state for this boundary includes `TemporalProofHash`:
    - Assert `TemporalProofHash == SHA-256(full wire bytes of packet[tp_seq])`. If not, FAIL.
 8. If the sealed state does NOT include `TemporalProofHash`:
-   - FAIL — the sealed state claims no temporal proof exists, but one is present in the chain.
+   - FAIL: the sealed state claims no temporal proof exists, but one is present in the chain.
 
-**Rule B — no TEMPORAL_PROOF at `tp_seq`:**
+**Rule B: no TEMPORAL_PROOF at `tp_seq`:**
 
-1. If the sealed state includes `TemporalProofHash`: FAIL — hash references a proof that is not in the chain.
+1. If the sealed state includes `TemporalProofHash`: FAIL: hash references a proof that is not in the chain.
 2. If the sealed state does NOT include `TemporalProofHash`: the hibernate boundary is temporally unattested. Continue verification; WARN with `TEMPORALLY_UNATTESTED`.
 3. For sessions containing a `SETTLEMENT_INIT` packet (`0x04`): treat Rule B as a FAIL rather than a WARN. Settlement verifiers MUST require temporal attestation at all hibernate boundaries.
 
-### Step 12 — Compute the Evidence Coverage Ratio (ECR)
+### Step 12: Compute the Evidence Coverage Ratio (ECR)
 
 The ECR is a summary metric reporting what fraction of a session's hibernate boundaries are temporally attested by a valid TEMPORAL_PROOF. It is a verifier output, not a wire field.
 
@@ -599,7 +583,7 @@ The ECR is a summary metric reporting what fraction of a session's hibernate bou
 
 | ECR | Meaning |
 | :--- | :--- |
-| 1.0 | All hibernate gaps have a valid TEMPORAL_PROOF. Every gap is bounded below by the Argon2id sequential work function (≥ 240 ms at the floor on the reference platform — §5.7). |
+| 1.0 | All hibernate gaps have a valid TEMPORAL_PROOF. Every gap is bounded below by the Argon2id sequential work function (≥ 240 ms at the floor on the reference platform; see §5.7). |
 | (0, 1) | Mixed attestation. `K_tp` boundaries are attested; `K − K_tp` are not. |
 | 0.0 | No hibernate boundaries have temporal attestation. |
 
@@ -624,7 +608,7 @@ Enclave → Agent   RESUMED:session=<orig_session_id>:seq=<last_seq+1>
 
 ### 9.2 Crash Recovery (Unclean Exit)
 
-An unclean exit (OOM kill, SIGKILL, hardware reset) may occur at any point during a session. To guarantee a recoverable chain, the enclave writes a sealed checkpoint after each EVIDENCE emission (§10.3) — before returning acknowledgment to the agent. No separate crash-handling path is required; the same `RESUME` flow applies.
+An unclean exit (OOM kill, SIGKILL, hardware reset) may occur at any point during a session. To guarantee a recoverable chain, the enclave writes a sealed checkpoint after each EVIDENCE emission (§10.3), before returning acknowledgment to the agent. No separate crash-handling path is required; the same `RESUME` flow applies.
 
 **In-flight data policy.** Log lines accumulated since the last EVIDENCE emission and not yet included in an EVIDENCE packet are not included in the sealed checkpoint and are not recoverable. The resumed segment begins from the last committed EVIDENCE packet. Verifiers MUST NOT expect continuity at sub-EVIDENCE granularity across a segment boundary.
 
@@ -647,8 +631,8 @@ The enclave MUST emit a `TEMPORAL_PROOF` packet (`0x09`) immediately before writ
 sealed checkpoint at each hibernate boundary. The packet occupies sequence `LastSeq + 1`
 (the position immediately after the last committed EVIDENCE packet and immediately before
 the sealed checkpoint write). The SESSION_RESUME packet of the next segment MUST have
-`PrevL1Hash == L1Hash(TEMPORAL_PROOF[LastSeq+1])` — the temporal proof is a normal link
-in the chain; no additional anchoring is required.
+`PrevL1Hash == L1Hash(TEMPORAL_PROOF[LastSeq+1])`: the temporal proof is a normal link
+in the chain and no additional anchoring is required.
 
 **Emission order (normative):**
 
@@ -665,29 +649,11 @@ between EVIDENCE[N] and TEMPORAL_PROOF[N+1] leaves the checkpoint from the prior
 (EVIDENCE[N-1]) as the recoverable state; the TEMPORAL_PROOF for the N cycle is not
 recoverable and the N cycle hibernate is treated as temporally unattested on RESUME.
 
-**Crash recovery within the hibernate window.** Two narrow crash windows require
-explicit handling:
+**Crash recovery within the hibernate window.** Two narrow crash windows require explicit handling.
 
-*Window 1: crash between Argon2id completion and TEMPORAL_PROOF emission.*
-The Argon2id output was computed but the packet was never signed or sent. On restart,
-the enclave MUST re-derive and re-emit from the prior sealed checkpoint (EVIDENCE[N-1]).
-The Argon2id output is fully deterministic: given the same `LastEvidenceL1Hash ‖
-SessionID ‖ Sequence` inputs and the same params, the output is identical. No
-intermediate Argon2id state need be persisted. The re-emitted packet is byte-for-byte
-identical to the packet that would have been emitted on the first attempt; the chain
-position is the same; no duplicate is produced. Implementations MUST NOT buffer or
-cache the Argon2id output across a crash boundary — re-derivation is the correct
-and safe path.
+*Window 1: crash between Argon2id completion and TEMPORAL_PROOF emission.* The Argon2id output was computed but the packet was never signed or sent. On restart, the enclave MUST re-derive and re-emit from the prior sealed checkpoint (EVIDENCE[N-1]). Because the Argon2id output is fully deterministic over its inputs (`LastEvidenceL1Hash ‖ SessionID ‖ Sequence` with the same params), the re-emitted packet is byte-for-byte identical and no intermediate state needs to be persisted. Implementations MUST NOT cache the Argon2id output across a crash boundary; re-derivation is the correct path.
 
-*Window 2: crash between TEMPORAL_PROOF emission and sealed checkpoint write.*
-The TEMPORAL_PROOF packet is in the chain but the sealed checkpoint was not written (or
-was written incompletely). On restart, the prior sealed checkpoint (EVIDENCE[N-1]) is
-the recoverable state. The TEMPORAL_PROOF[N+1] packet is already in the bundle's
-evidence chain, but the sealed state has no `TemporalProofHash` referencing it. This
-hibernate boundary is treated as temporally unattested on RESUME (Rule B of Step 11).
-This is correct: the sealed checkpoint that would have bound the temporal proof was
-never durably written, so the temporal attestation claim for that boundary cannot be
-made. The chain remains valid; the gap is surfaced as `TEMPORALLY_UNATTESTED`.
+*Window 2: crash between TEMPORAL_PROOF emission and sealed checkpoint write.* The TEMPORAL_PROOF packet is in the chain but the sealed checkpoint was not written. The recoverable state on restart is the prior sealed checkpoint (EVIDENCE[N-1]). Because the sealed state carries no `TemporalProofHash` for this boundary, it is treated as temporally unattested on RESUME (Rule B of Step 11). The chain remains valid; the gap surfaces as `TEMPORALLY_UNATTESTED`.
 
 ---
 
@@ -752,9 +718,9 @@ Simulation-mode bundles MUST be clearly marked. An APEX verifier MUST reject sim
 | Settlement detachment | TerminalDigest is bound in both the Bundle Seal and Settlement Block signatures (Step 8) |
 | Short CBOR slice | Verifiers MUST bounds-check all CBOR bstr reads; a truncated document MUST fail, not yield a short slice |
 | ECDSA signature truncation | Settlement signatures MUST be validated for correct length before r/s extraction |
-| Input-channel attestation (known gap) | APEX attests the output side of process attestation — what the agent produced. Input-channel attestation (verifying that inputs were not synthetically replayed) is out of scope for v2.x and is a known gap for adversarial input replay on owned hardware. |
+| Input-channel attestation (known gap) | APEX attests the output side of process attestation: what the agent produced. Input-channel attestation (verifying that inputs were not synthetically replayed) is out of scope for v2.x and is a known gap for adversarial input replay on owned hardware. |
 | Indirect prompt injection via external content | A malicious document, repository, or web page consumed by the agent may embed instructions targeting the agent's reasoning. APEX records what the agent decided with tamper-evidence; it does not prevent a poisoned input from producing a bad decision. Constrained dispatch (§15) is the architectural mitigation: if the agent's action surface is limited to registered functions, injected instructions cannot invoke capabilities outside the manifest regardless of how the agent was manipulated. Constrained mode reduces the blast radius of a successful injection to the declared function set. |
-| Stale sealed-state replay under partition | An attacker forces a crash during a network partition (S_D→S_F in the session lifecycle), then replays a stale sealed checkpoint on RESUME. The KMS will unseal it (the PCR measurement is valid). Mitigation: the `TEMPORAL_PROOF` packet (`0x09`) at each hibernate boundary bounds the replay window to the Argon2id wall-clock cost — an attacker cannot replay a stale checkpoint faster than the memory-hard function allows. **Conformance caveat:** mitigation requires `p = 1` enforcement at Step 11. A non-conformant implementation that accepts `p > 1` reduces the sequential work bound proportionally. Full KMS-layer anti-replay (rejecting any RESUME whose sealed sequence number was already seen) remains a defence-in-depth complement and a v3.x candidate. |
+| Stale sealed-state replay under partition | An attacker forces a crash during a network partition (S_D→S_F in the session lifecycle), then replays a stale sealed checkpoint on RESUME. The KMS will unseal it (the PCR measurement is valid). Mitigation: the `TEMPORAL_PROOF` packet (`0x09`) at each hibernate boundary bounds the replay window to the Argon2id wall-clock cost; an attacker cannot replay a stale checkpoint faster than the memory-hard function allows. **Conformance caveat:** mitigation requires `p = 1` enforcement at Step 11. A non-conformant implementation that accepts `p > 1` reduces the sequential work bound proportionally. Full KMS-layer anti-replay (rejecting any RESUME whose sealed sequence number was already seen) remains a defence-in-depth complement and a v3.x candidate. |
 
 ---
 
@@ -785,8 +751,8 @@ only the three signature surfaces above require replacement.
 
 | Scheme | Standard | Basis | Sig size | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| ML-DSA | NIST FIPS 204 (2024) | Lattice (Module-LWE) | ~2.4–4.6 KB | Co-primary — preferred when sig size is acceptable |
-| SPHINCS+ | NIST FIPS 205 (2024) | Hash (Merkle tree) | ~8–50 KB | Co-primary — preferred when hedging lattice assumptions |
+| ML-DSA | NIST FIPS 204 (2024) | Lattice (Module-LWE) | ~2.4–4.6 KB | Co-primary: preferred when sig size is acceptable |
+| SPHINCS+ | NIST FIPS 205 (2024) | Hash (Merkle tree) | ~8–50 KB | Co-primary: preferred when hedging lattice assumptions |
 
 Both schemes are NIST-standardized and suitable for all three signature surfaces. The choice
 between them is a deployment-time decision, not a protocol decision; APEX v3.0.0 will
@@ -796,7 +762,7 @@ given active cryptographic scrutiny of lattice assumptions (see §13.5 below).
 The signed scope format changes in width, not structure. The 161-byte evidence packet scope,
 88-byte APXT settlement scope, and 32-byte BundleHash input remain structurally unchanged;
 only the signature bytes appended to each grow. A MAJOR version bump (v3.0.0) handles the
-transition cleanly — v2.x and v3.x bundles are distinguishable by the version field in the
+transition cleanly; v2.x and v3.x bundles are distinguishable by the version field in the
 Bundle Header.
 
 Hybrid signatures are the recommended transitional approach; both signatures must verify.
@@ -812,14 +778,9 @@ the conservative posture until CIRG's full assessment (§13.5) is published.
 
 Replace in this order:
 
-1. **SettlementSig** — financial forgery risk. An attacker who breaks the session keypair can
-   redirect an in-flight settlement. This is the highest-value target and the first surface
-   to harden.
-2. **BundleSeal signature** — proof-of-termination forgery risk. A forged BundleSeal breaks
-   the clean-termination guarantee that `POST /terminate` relies on.
-3. **Evidence packet signatures** — audit trail forgery risk. Lower urgency because the L1
-   hash chain itself is quantum-resistant; a forged packet signature alone does not let an
-   attacker alter the hash chain without detection.
+1. **SettlementSig:** financial forgery risk. An attacker who breaks the session keypair can redirect an in-flight settlement. This is the highest-value target and the first surface to harden.
+2. **BundleSeal signature:** proof-of-termination forgery risk. A forged BundleSeal breaks the clean-termination guarantee that `POST /terminate` relies on.
+3. **Evidence packet signatures:** audit trail forgery risk. Lower urgency because the L1 hash chain itself is quantum-resistant; a forged packet signature alone does not let an attacker alter the hash chain without detection.
 
 ### 13.4 Timeline Guidance
 
@@ -833,15 +794,15 @@ SHOULD begin planning SettlementSig migration no later than 2028 to allow adequa
 verification tooling and key infrastructure lead time.
 
 Implementations SHOULD NOT begin ML-DSA production integration until CIRG's full
-assessment is published (§13.5). SPHINCS+ carries no such hold; operators who want
-to begin migration work before CIRG concludes may proceed with SPHINCS+.
+assessment is published (§13.5). SPHINCS+ carries no such hold; operators can begin
+SPHINCS+ migration work now without waiting for CIRG's conclusion.
 
 ### 13.5 Lattice Risk Watch: CIRG
 
-In late November 2026, the Cryptography Incident Review Group (CIRG) — an independent
-21-member panel (members include Dan Boneh/Stanford, Matthew Green/Johns Hopkins,
-Yael Tauman Kalai and Vinod Vaikuntanathan/MIT, and others) — was formed in response
-to Anthropic research describing a theoretical quantum attack on lattice-based cryptography.
+In late November 2026, the Cryptography Incident Review Group (CIRG), an independent
+21-member panel including Dan Boneh (Stanford), Matthew Green (Johns Hopkins), Yael
+Tauman Kalai and Vinod Vaikuntanathan (MIT), and others, was formed in response to
+Anthropic research describing a theoretical quantum attack on lattice-based cryptography.
 
 CIRG's initial assessment ("Initial Assessment of Anthropic's Findings on Lattice
 Cryptography", November 30, 2026) is a preliminary finding; a full assessment is pending.
@@ -867,7 +828,7 @@ known synthetic inputs. A third-party implementer who can reproduce every
 value independently has confirmed correct byte layout, correct endianness,
 and correct hash chaining without running VAR.
 
-**§14.9 — Two-segment session with TEMPORAL_PROOF.** See §14.9 for the
+**§14.9: Two-segment session with TEMPORAL_PROOF.** See §14.9 for the
 fully-worked two-segment fixture covering `TEMPORAL_PROOF` (`0x09`),
 `SESSION_RESUME` (`0x07`), `TemporalProofHash`, and the multi-segment
 bundle seal.  The fixture shape is:
@@ -898,7 +859,7 @@ SESSION_START[1] → EVIDENCE[2] → TEMPORAL_PROOF[3] → SESSION_RESUME[4] →
 | Seed (32 bytes) | `0000000000000000000000000000000000000000000000000000000000000000` |
 | Public key (32 bytes) | `3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29` |
 
-#### Platform Configuration Registers (SYNTHETIC — all-zero simulation)
+#### Platform Configuration Registers (SYNTHETIC, all-zero simulation)
 
 | Register | Value (48 bytes) |
 |:---------|:-----------------|
@@ -916,7 +877,7 @@ SESSION_START[1] → EVIDENCE[2] → TEMPORAL_PROOF[3] → SESSION_RESUME[4] →
 | AgentID (32 bytes) | `3f89a1b22305afcc23f99eeb2310bf4b1a1398aac586b5cd102feab8ebb90aa9` |
 | CreatedAt (u64 LE ns) | `000057c07e681618` = 1735689600000000000 ns |
 
-#### Attestation Document (SYNTHETIC — simulation mode §11)
+#### Attestation Document (SYNTHETIC, simulation mode §11)
 
 96 bytes of `0xaa`, representing the placeholder attestation used in
 simulation mode when Nitro hardware is absent:
@@ -992,7 +953,7 @@ L2 = SHA-256(format_version ‖ cursor_x ‖ cursor_y ‖ width ‖ height ‖ c
 
 ---
 
-### §14.6 Evidence Packet — 161-byte Signature Scope
+### §14.6 Evidence Packet: 161-byte Signature Scope
 
 The enclave signs this fixed-length 161-byte message:
 
@@ -1076,20 +1037,20 @@ A compliant implementation MUST produce these exact values given the inputs in �
 
 ---
 
-## §14.9 Two-Segment Session — TEMPORAL_PROOF and SESSION_RESUME
+## §14.9 Two-Segment Session: TEMPORAL_PROOF and SESSION_RESUME
 
 ### §14.9.1 Scope
 
 This section extends §14 with a minimal two-segment session exercising:
 
-- `SESSION_START` (0x06) — first packet, empty payload
-- `TEMPORAL_PROOF` (0x09) — 137-byte APXP scope, Argon2id SWF
-- `SESSION_RESUME` (0x07) — 93-byte APXS scope, segment-2 keypair
+- `SESSION_START` (0x06): first packet, empty payload
+- `TEMPORAL_PROOF` (0x09): 137-byte APXP scope, Argon2id SWF
+- `SESSION_RESUME` (0x07): 93-byte APXS scope, segment-2 keypair
 - Multi-segment `TerminalDigest` and `BundleHash`
 - `SETTLEMENT_FINAL` block (`APXT`) over the four-packet digest
 
 Segment 1 uses **Keypair A** (seed = `0x00 × 32`).
-Segment 2 uses **Keypair B** (seed = `0x01 × 32`) — fresh per-segment
+Segment 2 uses **Keypair B** (seed = `0x01 × 32`), a fresh per-segment
 keypair; Keypair A is not persisted across the hibernate boundary.
 
 All §14.2 fixed inputs (SessionID, BundleID, AttestationDoc,
@@ -1099,7 +1060,7 @@ L2Hash) carry over unchanged.
 
 ### §14.9.2 Additional Fixed Inputs
 
-#### Ed25519 Keypair B (Segment 2 — SYNTHETIC / TEST-ONLY)
+#### Ed25519 Keypair B (Segment 2, SYNTHETIC / TEST-ONLY)
 
 | Field | Value |
 |:------|:------|
@@ -1108,7 +1069,7 @@ L2Hash) carry over unchanged.
 
 ---
 
-### §14.9.3 L1 Chain — Five Steps
+### §14.9.3 L1 Chain: Five Steps
 
 ```
 L1[0] = BootstrapNonce
@@ -1127,7 +1088,7 @@ L1[3] = SHA-256(L1[2] ‖ ArgonOutput) — TEMPORAL_PROOF
 
 ---
 
-### §14.9.4 Packet 1 — SESSION_START
+### §14.9.4 Packet 1: SESSION_START
 
 ActionType `0x06`. Payload is empty (`PayloadLen = 0`). Uses the standard
 161-byte APXE scope (§5.5) with `SHA-256(b"")` in the payload-hash field.
@@ -1167,7 +1128,7 @@ Full scope (161 bytes):
 
 ---
 
-### §14.9.5 Packet 2 — EVIDENCE
+### §14.9.5 Packet 2: EVIDENCE
 
 ActionType `0x01` (STREAM). Payload `"hello"` (5 bytes). Same 161-byte
 APXE scope as §14.6 but with updated PrevL1Hash and L1Hash.
@@ -1207,11 +1168,11 @@ Full scope (161 bytes):
 
 ---
 
-### §14.9.6 Packet 3 — TEMPORAL_PROOF
+### §14.9.6 Packet 3: TEMPORAL_PROOF
 
 ActionType `0x09`. Emitted at the hibernate boundary, immediately before
-the sealed checkpoint (§9.5). Uses a 137-byte **APXP** scope — distinct
-from the APXE scope to prevent cross-packet signature confusion.
+the sealed checkpoint (§9.5). Uses a 137-byte **APXP** scope, distinct
+from the APXE scope, to prevent cross-packet signature confusion.
 
 **Argon2id input derivation** (56 bytes):
 
@@ -1292,7 +1253,7 @@ This value is stored in the sealed payload `TemporalProofHash` field (§10.2).
 
 ---
 
-### §14.9.7 Packet 4 — SESSION_RESUME
+### §14.9.7 Packet 4: SESSION_RESUME
 
 ActionType `0x07`. First packet of segment 2. Signed with **Keypair B**.
 
@@ -1329,7 +1290,7 @@ Full scope (93 bytes):
 
 ---
 
-### §14.9.8 Terminal Digest — Four-Packet Two-Segment Session
+### §14.9.8 Terminal Digest: Four-Packet Two-Segment Session
 
 ```
 TerminalDigest = SHA-256(Sig[1] ‖ Sig[2] ‖ Sig[3] ‖ Sig[4])
@@ -1348,7 +1309,7 @@ TerminalDigest = SHA-256(Sig[1] ‖ Sig[2] ‖ Sig[3] ‖ Sig[4])
 
 ---
 
-### §14.9.9 Bundle Seal — Two-Segment Session
+### §14.9.9 Bundle Seal: Two-Segment Session
 
 The bundle seal uses **Keypair B** (the final segment's keypair) and the
 final segment's public key (`PubB`) in the BundleHash computation.
@@ -1370,7 +1331,7 @@ SealSig    = Ed25519_Sign(keypair_B, BundleHash)
 
 ---
 
-### §14.9.10 Settlement Block — APXT Signature Scope
+### §14.9.10 Settlement Block: APXT Signature Scope
 
 The 88-byte settlement scope uses the same structure as §15.7 but over the
 four-packet `TerminalDigest`. Signed by **Keypair B**.
@@ -1441,7 +1402,7 @@ APEX bundles operate in one of two modes, determined by the `AllowedFunctionsHas
 - **Unconstrained mode** (`AllowedFunctionsHash` zero-filled): the enclave attests what the agent did. The agent's action surface is defined outside the bundle. This is the v2.7 behavioral equivalent and remains valid for v2.8+ bundles.
 - **Constrained mode** (`AllowedFunctionsHash` non-zero): the agent's action surface is a first-class commitment in the bundle. The enclave enforces the allowlist at dispatch time. A verifier can confirm not only what the agent did, but that it was physically incapable of calling functions outside the declared set during this session.
 
-The security guarantee of constrained mode: given a valid v2.8+ bundle with non-zero `AllowedFunctionsHash`, a verifier can assert that any function call outside the manifest would have been rejected by the enclave before producing an evidence packet — not merely that no such call was recorded.
+The security guarantee of constrained mode: given a valid v2.8+ bundle with non-zero `AllowedFunctionsHash`, a verifier can assert that any function call outside the manifest would have been rejected by the enclave before producing an evidence packet, not merely that no such call was recorded.
 
 ### 15.2 Function Manifest
 
@@ -1473,7 +1434,7 @@ During session execution, the enclave MUST:
 1. Reject any dispatch call whose `fn` value does not appear in the manifest. Rejected calls MUST NOT produce an evidence packet and MUST NOT advance the L1 hash chain.
 2. Log rejected calls to stderr. The enclave MAY terminate the session on a rejected call at operator discretion; it MUST NOT silently succeed.
 
-The enclave cannot selectively enforce the allowlist. Because `AllowedFunctionsHash` is committed in the BootstrapNonce (step 3), a bundle produced with a different manifest — or with the enforcement bypassed — would fail Step 3 of the verification algorithm regardless of what the header claims.
+The enclave cannot selectively enforce the allowlist. Because `AllowedFunctionsHash` is committed in the BootstrapNonce (step 3), a bundle produced with a different manifest (or with enforcement bypassed) would fail Step 3 of the verification algorithm regardless of what the header claims.
 
 ### 15.4 Verifier Requirements
 
@@ -1495,7 +1456,7 @@ A manifest MAY be embedded in the bundle as a Manifest Block, positioned immedia
 | ManifestLen | `u32` LE | Byte length of the manifest |
 | Manifest | `[ManifestLen]u8` | UTF-8 function manifest (§15.2) |
 
-A verifier that encounters an `APXM` block MUST verify it against `BundleHeader.AllowedFunctionsHash` before trusting its contents. The block is informational — the hash in the header is authoritative.
+A verifier that encounters an `APXM` block MUST verify it against `BundleHeader.AllowedFunctionsHash` before trusting its contents. The block is informational; the hash in the header is authoritative.
 
 ### 15.6 Trust Model Comparison
 
@@ -1511,10 +1472,10 @@ A verifier that encounters an `APXM` block MUST verify it against `BundleHeader.
 
 ### 15.7 Relationship to Indirect Prompt Injection
 
-A constrained session does not prevent a malicious input from influencing an agent's reasoning — it bounds what the agent can do regardless of how it was influenced. An agent that processes a hostile document and is manipulated into attempting `fn: exfiltrate` will have that call rejected at the enclave boundary if `exfiltrate` is not in the manifest, and the rejection is not committed to the evidence chain.
+A constrained session does not prevent a malicious input from influencing an agent's reasoning, but it bounds what the agent can do regardless of how it was influenced. An agent that processes a hostile document and is manipulated into attempting `fn: exfiltrate` will have that call rejected at the enclave boundary if `exfiltrate` is not in the manifest, and the rejection is not committed to the evidence chain.
 
 This means:
-- The evidence chain for a constrained session is a complete record of all *successful* function calls — by construction, every recorded call was within the declared allowlist.
+- The evidence chain for a constrained session is a complete record of all *successful* function calls; by construction, every recorded call was within the declared allowlist.
 - The absence of a function call from the evidence chain does not prove the agent never attempted it; it proves only that any attempt was rejected.
 - For most agentic workflows, bounding the action surface is the correct security primitive. Detection of injection attempts is a separate problem and out of scope for this spec.
 
@@ -1574,7 +1535,7 @@ L1[2] = SHA-256(L1[1] ‖ b"world")
 
 ---
 
-### §15.4 Scope[2] — 161-byte Signature Scope for Packet 2
+### §15.4 Scope[2]: 161-byte Signature Scope for Packet 2
 
 | Offset | Size | Field | Value |
 |-------:|-----:|:------|:------|
@@ -1617,7 +1578,7 @@ Sig[2] = Ed25519_Sign(signing_key, Scope[2])
 
 ---
 
-### §15.5 Terminal Digest — Two-Packet Session
+### §15.5 Terminal Digest: Two-Packet Session
 
 TerminalDigest covers all packet signatures in sequence order by concatenation.
 
@@ -1638,7 +1599,7 @@ The §14 single-packet TerminalDigest (`e413a0e5…`) MUST NOT match this value.
 
 ---
 
-### §15.6 Bundle Seal — Two-Packet Session
+### §15.6 Bundle Seal: Two-Packet Session
 
 ```
 BundleHash = SHA-256("APXB" ‖ SessionID ‖ BootstrapNonce ‖ SigningPub ‖ TerminalDigest)
@@ -1652,7 +1613,7 @@ SealSig    = Ed25519_Sign(signing_key, BundleHash)
 
 ---
 
-### §15.7 Settlement Block — APXT Signature Scope
+### §15.7 Settlement Block: APXT Signature Scope
 
 The 88-byte settlement signature scope (`APXT`) is formed by concatenating four
 fields in order, matching the Settlement Block wire format (§6):
@@ -1696,19 +1657,19 @@ inputs plus the §15.2 additional inputs:
 | Version | Changes |
 |:---|:---|
 | 2.10.0 | §7 Bundle Seal gains `PolicyHash` field (`[32]u8`): SHA-256 of the compliance policy evaluated during the session, or zero-filled if none; §7.1 PolicyHash Semantics added; §8 Step 7 updated with version-conditional BundleHash preimage (v2.10+ includes PolicyHash; v2.9 and below unchanged); closes the swap-P attack surface for compliance-gated settlement flows |
-| 2.9.1 | §5.8 security fixes: (1) `ProviderSigAlg` added to `provider_signed_scope` (§5.8.3) — algorithm identifier was previously unsigned, enabling algorithm-confusion attacks; (2) §5.8.5 Integration Completeness Requirement added — conformant enclaves MUST originate the credential request directly rather than accepting agent-relayed provider receipts, closing the packet-suppression gap that §5.3 no-gaps alone cannot address; (3) version header corrected to v2.9.1 (was v2.8.1) |
+| 2.9.1 | §5.8 security fixes: (1) `ProviderSigAlg` added to `provider_signed_scope` (§5.8.3); algorithm identifier was previously unsigned, enabling algorithm-confusion attacks; (2) §5.8.5 Integration Completeness Requirement added: conformant enclaves MUST originate the credential request directly rather than accepting agent-relayed provider receipts, closing the packet-suppression gap that §5.3 no-gaps alone cannot address; (3) version header corrected to v2.9.1 (was v2.8.1) |
 | 2.9.0 | §5.8 External Decision Payload added for `SECRET_ACCESS` (`0x03`) packets: ExternalDecision schema (§5.8.2), provider signature scope (§5.8.3), verifier requirements (§5.8.4); explicit witnessed/self-reported evidentiary tier split (§5.8.1); provider-agnostic `ProviderRef` + self-describing `ProviderSigAlg`; session-binding via `SessionID ‖ PrevL1Hash` in provider signature scope; DENY decision preserved in chain without invalidating verification; open question noted for human-in-the-loop approval channels; §5.4 `SECRET_ACCESS` row updated to reference §5.8 |
-| 2.8.1 | §8 Step 3.6 added: Attestation Timestamp — verifier extracts `AttestationDoc.timestamp` (ms, TEE-vendor-signed), converts to ns, and asserts `\|attest_ns − BundleHeader.CreatedAt\| ≤ 30,000,000,000 ns`; upgrades wall-clock freshness from available-but-unchecked to normative; §18 Conformance updated |
+| 2.8.1 | §8 Step 3.6 added: Attestation Timestamp; verifier extracts `AttestationDoc.timestamp` (ms, TEE-vendor-signed), converts to ns, and asserts `\|attest_ns − BundleHeader.CreatedAt\| ≤ 30,000,000,000 ns`; upgrades wall-clock freshness from available-but-unchecked to normative; §18 Conformance updated |
 | 2.8.0 | §3 Bundle Header gains `AllowedFunctionsHash` field; §3.1 BootstrapNonce derivation updated (v2.8+ includes AllowedFunctionsHash); §3.2 AllowedFunctions Commitment added; §8 Step 3 updated for version-aware nonce derivation; §8 Step 3.5 added (constrained bundle verification); §12 indirect prompt injection row added; §15 Constrained Dispatch Protocol added (§15.1–§15.7); §16 Settlement Block Test Vectors renumbered from §15; §18 Conformance updated |
 | 2.7.1 | §5.7 performance note updated with measured Argon2id latency on current AWS Nitro hardware: ~170 ms (median 169.8 ms, n=5) at floor params m=65536 t=3 p=1; reference implementation bumped to m=131072 (128 MiB) to strengthen memory-hardness property and maintain margin above the 200 ms security floor; 400 ms practical upper bound documented; multi-segment reference fixture regenerated with m=131072 (tests/fixtures/multi_bundle_20260704.log) |
-| 2.7.0 | §8 Step 12 added: Evidence Coverage Ratio (ECR) — verifier-computed metric reporting the fraction of hibernate boundaries with a valid TEMPORAL_PROOF; MUST NOT be reported before BundleSeal verification; ECR = K_tp / K (K = 0 → 1.0); settlement precondition formalized; §14.9.12 ECR test vector (K=1, K_tp=1, ECR=1.0); §18 Conformance updated to Steps 1–12 |
+| 2.7.0 | §8 Step 12 added: Evidence Coverage Ratio (ECR), a verifier-computed metric reporting the fraction of hibernate boundaries with a valid TEMPORAL_PROOF; MUST NOT be reported before BundleSeal verification; ECR = K_tp / K (K = 0 → 1.0); settlement precondition formalized; §14.9.12 ECR test vector (K=1, K_tp=1, ECR=1.0); §18 Conformance updated to Steps 1–12 |
 | 2.6.1 | TEMPORAL_PROOF (0x09) signature scope magic renamed VART→APXP; all §14.9 fixture vectors updated (Sig[3], TemporalProofHash, TerminalDigest, BundleHash, SealSig, SettlementSig); gen_fixture_14n.py updated to APXP; shell.zig scope comment updated |
 | 2.5.0 | §14.9 two-segment session test vectors added: SESSION_START (0x06) 161-byte APXE scope, TEMPORAL_PROOF (0x09) 137-byte APXP scope with Argon2id SWF, SESSION_RESUME (0x07) 93-byte APXS scope, four-packet TerminalDigest, two-keypair bundle seal; gen_fixture_14n.py generation script; §14.1 "Planned" stub replaced with §14.9 reference |
 | 2.4.1 | §5.7 performance note updated with measured Argon2id latency on AWS Nitro c5.xlarge: ~240 ms (mean 239.81 ms, p50 241.22 ms, p95 247.09 ms) at floor params m=65536 t=3 p=1; 250 ms practical upper bound documented; §14 TEMPORAL_PROOF fixture note updated (benchmark settled, fixture unblocked) |
 | 2.4.0 | ActionType `0x09 TEMPORAL_PROOF` added (§5.4); §5.7 TEMPORAL_PROOF packet payload schema (ArgonOutput, m, t, p); normative parameter floor m≥65536, t≥3, p=1 fixed; §9.5 TEMPORAL_PROOF emission ordering at hibernate boundaries; §10.2 sealed payload extended with optional `TemporalProofHash`; §8 Step 11 checkpoint-local verifier rules (Rule A/B, settlement escalation); §12 stale sealed-state replay moved from known gap to mitigated with conformance caveat; §18 Conformance updated |
 | 2.3.0 | §9 Hibernate/Resume expanded to four subsections covering crash recovery (§9.2), SESSION_RESUME first-packet requirement (§9.3), and verifier rules (§9.4); §10 Sealed State expanded with sealed payload field table (§10.2) and checkpoint timing (§10.3); §8 Step 10 added for multi-segment boundary verification; §18 Conformance updated; input-channel attestation gap documented in §12 |
-| 2.2.0 | §16 Settlement Block Test Vectors — two-packet session, TerminalDigest over multiple signatures, 88-byte APXT settlement signature scope; §13 roadmap marked complete |
-| 2.1.0 | §14 Test Vectors — fully-worked single-packet session with known synthetic inputs |
+| 2.2.0 | §16 Settlement Block Test Vectors: two-packet session, TerminalDigest over multiple signatures, 88-byte APXT settlement signature scope; §13 roadmap marked complete |
+| 2.1.0 | §14 Test Vectors: fully-worked single-packet session with known synthetic inputs |
 | 2.0.0 | APEX spec. New magic bytes, named action types, Settlement Block, Bundle Seal, strict unknown-type rejection, grapheme cluster correction |
 | 1.5 | VAR evidence_spec: CBOR map walk for PCR extraction, CBOR bounds check, session_pub_cert |
 | 1.4 | executions array replaces last_exec; cover-up attack prevention |
