@@ -783,10 +783,15 @@ only the three signature surfaces above require replacement.
 
 ### 13.2 Migration Target
 
-| Scheme | Standard | Notes |
-| :--- | :--- | :--- |
-| ML-DSA | NIST FIPS 204 (2024) | Primary candidate. Lattice-based; NIST-standardized. |
-| SPHINCS+ | NIST FIPS 205 (2024) | Hash-based alternative. No lattice assumption dependency; larger signatures (~8–50 KB). |
+| Scheme | Standard | Basis | Sig size | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| ML-DSA | NIST FIPS 204 (2024) | Lattice (Module-LWE) | ~2.4–4.6 KB | Co-primary — preferred when sig size is acceptable |
+| SPHINCS+ | NIST FIPS 205 (2024) | Hash (Merkle tree) | ~8–50 KB | Co-primary — preferred when hedging lattice assumptions |
+
+Both schemes are NIST-standardized and suitable for all three signature surfaces. The choice
+between them is a deployment-time decision, not a protocol decision; APEX v3.0.0 will
+accommodate either. Implementations SHOULD NOT treat ML-DSA as the unconditional default
+given active cryptographic scrutiny of lattice assumptions (see §13.5 below).
 
 The signed scope format changes in width, not structure. The 161-byte evidence packet scope,
 88-byte APXT settlement scope, and 32-byte BundleHash input remain structurally unchanged;
@@ -794,9 +799,14 @@ only the signature bytes appended to each grow. A MAJOR version bump (v3.0.0) ha
 transition cleanly — v2.x and v3.x bundles are distinguishable by the version field in the
 Bundle Header.
 
-Hybrid signatures (Ed25519 + ML-DSA in parallel, both required to verify) are the
-recommended transitional approach: they provide backward compatibility for v2.x verifiers
-while hardening against quantum adversaries before full migration is complete.
+Hybrid signatures are the recommended transitional approach; both signatures must verify.
+The recommended hybrid pairing depends on the operator's lattice risk posture:
+
+- **Conservative posture (hedge lattice risk):** Ed25519 + SPHINCS+
+- **Standard posture:** Ed25519 + ML-DSA
+
+Operators in regulated environments or running long-lived settlement records SHOULD adopt
+the conservative posture until CIRG's full assessment (§13.5) is published.
 
 ### 13.3 Migration Priority
 
@@ -821,6 +831,30 @@ regarded as a floor, not a ceiling.
 APEX implementations targeting regulated environments or long-lived settlement records
 SHOULD begin planning SettlementSig migration no later than 2028 to allow adequate
 verification tooling and key infrastructure lead time.
+
+Implementations SHOULD NOT begin ML-DSA production integration until CIRG's full
+assessment is published (§13.5). SPHINCS+ carries no such hold; operators who want
+to begin migration work before CIRG concludes may proceed with SPHINCS+.
+
+### 13.5 Lattice Risk Watch: CIRG
+
+In late November 2026, the Cryptography Incident Review Group (CIRG) — an independent
+21-member panel (members include Dan Boneh/Stanford, Matthew Green/Johns Hopkins,
+Yael Tauman Kalai and Vinod Vaikuntanathan/MIT, and others) — was formed in response
+to Anthropic research describing a theoretical quantum attack on lattice-based cryptography.
+
+CIRG's initial assessment ("Initial Assessment of Anthropic's Findings on Lattice
+Cryptography", November 30, 2026) is a preliminary finding; a full assessment is pending.
+
+**Impact on APEX:** The current APEX v2.x production protocol uses Ed25519 (elliptic
+curve, not lattice-based) and is unaffected. The planned ML-DSA migration target is
+lattice-based and falls within the scope of CIRG's review. SPHINCS+ is hash-based with
+no lattice dependency and is unaffected regardless of CIRG's outcome.
+
+**Monitoring:** Track CIRG output at cirg.org. If CIRG's full assessment recommends
+against deploying new lattice-based cryptography, APEX SHOULD designate SPHINCS+ as the
+sole primary migration target, retire the ML-DSA path, and update the hybrid pairing
+guidance in §13.2 accordingly.
 
 ---
 
