@@ -952,7 +952,7 @@ pub const SecureLogger = struct {
     ///   SETTLEMENT:magic=APXT:escrow_id=<hex>:amount=<str>:currency=<str>:
     ///              recipient=<hex>:condition=01:terminal_digest=<hex>:sig=<hex>
     ///
-    /// SettlementSig = Ed25519(session_keypair, EscrowID ‖ Amount[32] ‖ Currency[8] ‖ TerminalDigest)
+    /// SettlementSig = Ed25519(session_keypair, EscrowID ‖ Amount[32] ‖ Currency[8] ‖ Recipient[64] ‖ TerminalDigest)
     pub fn settleBundle(
         self: *SecureLogger,
         allocator: std.mem.Allocator,
@@ -969,12 +969,13 @@ pub const SecureLogger = struct {
         var amount_field: [32]u8 = [_]u8{0} ** 32;
         @memcpy(amount_field[0..params.amount.len], params.amount);
 
-        // Signature scope: EscrowID(16) ‖ Amount(32) ‖ Currency(8) ‖ TerminalDigest(32) = 88 bytes
-        var sig_msg: [88]u8 = undefined;
+        // Signature scope: EscrowID(16) ‖ Amount(32) ‖ Currency(8) ‖ Recipient(64) ‖ TerminalDigest(32) = 152 bytes
+        var sig_msg: [152]u8 = undefined;
         @memcpy(sig_msg[0..16], &params.escrow_id);
         @memcpy(sig_msg[16..48], &amount_field);
         @memcpy(sig_msg[48..56], &params.currency);
-        @memcpy(sig_msg[56..88], &terminal_digest);
+        @memcpy(sig_msg[56..120], &params.recipient);
+        @memcpy(sig_msg[120..152], &terminal_digest);
 
         const settlement_sig = try self.keypair.sign(&sig_msg, null);
         const settlement_sig_bytes = settlement_sig.toBytes();
@@ -1228,7 +1229,7 @@ test "sealBundle: non-zero policy_hash produces different bundle_hash than zero"
     try std.testing.expect(!std.mem.eql(u8, seal_a[bh_start_a..bh_end_a], seal_b[bh_start_b..bh_end_b]));
 }
 
-test "settleBundle: settlement_sig verifies against escrow_id+amount+currency+terminal_digest" {
+test "settleBundle: settlement_sig verifies against escrow_id+amount+currency+recipient+terminal_digest" {
     const allocator = std.testing.allocator;
     const kp = Ed25519.KeyPair.generate();
     var logger = try SecureLogger.init(allocator, [_]u8{0} ** 32, [_]u8{0} ** 16, kp);
@@ -1261,11 +1262,12 @@ test "settleBundle: settlement_sig verifies against escrow_id+amount+currency+te
     const terminal_digest = logger.computeTerminalDigestLocked();
     var amount_field: [32]u8 = [_]u8{0} ** 32;
     @memcpy(amount_field[0..6], "100.00");
-    var sig_msg: [88]u8 = undefined;
+    var sig_msg: [152]u8 = undefined;
     @memcpy(sig_msg[0..16], &escrow_id);
     @memcpy(sig_msg[16..48], &amount_field);
     @memcpy(sig_msg[48..56], &currency);
-    @memcpy(sig_msg[56..88], &terminal_digest);
+    @memcpy(sig_msg[56..120], &params.recipient);
+    @memcpy(sig_msg[120..152], &terminal_digest);
 
     // Extract settlement sig from the line and verify it.
     const ss_prefix = "sig=";
