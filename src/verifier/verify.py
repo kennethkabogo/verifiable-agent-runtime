@@ -86,8 +86,9 @@ class SettlementBlock:
     escrow_id: bytes        # 16 bytes — UUID v4
     amount: bytes           # 32 bytes — decimal string, zero-padded
     currency: bytes         # 8 bytes  — ISO 4217, space-padded
+    recipient: bytes        # 64 bytes — opaque identifier, zero-padded
     terminal_digest: bytes  # 32 bytes — must equal bundle-seal TerminalDigest
-    sig: bytes              # 64 bytes — Ed25519 over 88-byte APXT scope
+    sig: bytes              # 64 bytes — Ed25519 over 152-byte APXT scope
 
 
 @dataclass
@@ -186,6 +187,7 @@ def parse_settlement_line(line: str) -> SettlementBlock:
         escrow_id=_unhex(fields["escrow_id"],             "escrow_id",       16),
         amount=_unhex(fields["amount"],                   "amount",          32),
         currency=_unhex(fields["currency"],               "currency",         8),
+        recipient=_unhex(fields["recipient"],             "recipient",       64),
         terminal_digest=_unhex(fields["terminal_digest"], "terminal_digest", 32),
         sig=_unhex(fields["sig"],                         "sig",             64),
     )
@@ -493,7 +495,7 @@ def check_settlement_block(
             f"  from settlement     : {settlement.terminal_digest.hex()}",
         )
 
-    # Step 3: verify SettlementSig over 88-byte APXT scope
+    # Step 3: verify SettlementSig over 152-byte APXT scope
     if not _ED25519_AVAILABLE:
         return CheckResult(
             "§8 Settlement Block", True,
@@ -501,11 +503,12 @@ def check_settlement_block(
             skipped=True,
         )
 
-    # EscrowID(16) | Amount(32) | Currency(8) | TerminalDigest(32) = 88 bytes
+    # EscrowID(16) | Amount(32) | Currency(8) | Recipient(64) | TerminalDigest(32) = 152 bytes
     scope = (
         settlement.escrow_id
         + settlement.amount
         + settlement.currency
+        + settlement.recipient
         + terminal_digest
     )
 
@@ -515,7 +518,7 @@ def check_settlement_block(
     except InvalidSignature:
         return CheckResult(
             "§8 Settlement Block", False,
-            "SettlementSig invalid — does not verify over 88-byte APXT scope",
+            "SettlementSig invalid — does not verify over 152-byte APXT scope",
         )
     except Exception as exc:
         return CheckResult("§8 Settlement Block", False, f"SettlementSig error: {exc}")

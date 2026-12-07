@@ -35,6 +35,7 @@ ATTEST_DOC = bytes([0xAA] * 96)
 ESCROW_ID = BUNDLE_ID
 AMOUNT    = b"1000000" + bytes(25)                            # 7 ASCII + 25 NUL = 32 bytes
 CURRENCY  = b"USDC    "                                       # 8 bytes space-padded
+RECIPIENT = bytes(64)                                         # 64 bytes zero-padded (synthetic)
 
 # Argon2id constants from shell.zig §5.7
 ARGON_SALT = b"APEX_SWFv1\x00\x00\x00\x00\x00\x00"         # 16 bytes
@@ -197,8 +198,8 @@ seal_sig    = kp_b.sign(bundle_hash)
 # Settlement block §6: EscrowID ‖ Amount ‖ Currency ‖ TerminalDigest
 # Signed by keypair B (current segment keypair)
 
-settle_scope = ESCROW_ID + AMOUNT + CURRENCY + terminal_digest
-assert len(settle_scope) == 88
+settle_scope = ESCROW_ID + AMOUNT + CURRENCY + RECIPIENT + terminal_digest
+assert len(settle_scope) == 152
 settle_sig   = kp_b.sign(settle_scope)
 
 # ── PCRCommitment (all-zero PCRs, same as §14) ───────────────────────────────
@@ -290,8 +291,9 @@ print("-- SETTLEMENT_FINAL[5] (APXT block, signed by keypair B) --")
 print(f"  EscrowID:      {hex_(ESCROW_ID)}")
 print(f"  Amount (32):   {hex_(AMOUNT)}")
 print(f"  Currency (8):  {hex_(CURRENCY)}")
+print(f"  Recipient (64): {hex_(RECIPIENT)}")
 print(f"  TerminalDigest: {hex_(terminal_digest)}")
-print(f"  Settle scope (88 bytes):")
+print(f"  Settle scope (152 bytes):")
 print(fmt_bytes(settle_scope))
 print(f"  SettlementSig: {hex_(settle_sig)}")
 print()

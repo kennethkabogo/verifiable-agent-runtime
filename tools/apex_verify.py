@@ -140,8 +140,9 @@ class SettlementBlock:
     escrow_id:       bytes  # 16 bytes
     amount:          bytes  # 32 bytes  decimal string, zero-padded
     currency:        bytes  # 8 bytes   space-padded
+    recipient:       bytes  # 64 bytes  opaque identifier, zero-padded
     terminal_digest: bytes  # 32 bytes  must match BundleSeal
-    sig:             bytes  # 64 bytes  over 88-byte APXT scope
+    sig:             bytes  # 64 bytes  over 152-byte APXT scope
 
 
 @dataclass
@@ -291,6 +292,7 @@ def parse_settlement(line: str) -> SettlementBlock:
         escrow_id       = _unhex(f["escrow_id"],       "escrow_id",       16),
         amount          = _unhex(f["amount"],           "amount",          32),
         currency        = _unhex(f["currency"],         "currency",         8),
+        recipient       = _unhex(f["recipient"],        "recipient",       64),
         terminal_digest = _unhex(f["terminal_digest"],  "terminal_digest", 32),
         sig             = _unhex(f["sig"],              "sig",             64),
     )
@@ -825,13 +827,13 @@ def step_8_settlement(bundle: Bundle) -> CheckResult:
         return _skip("Step 8 Settlement Block",
                      "TerminalDigest matches; SettlementSig SKIPPED — pip install cryptography")
 
-    # Verify 88-byte APXT scope: EscrowID(16) ‖ Amount(32) ‖ Currency(8) ‖ TerminalDigest(32)
-    scope = settle.escrow_id + settle.amount + settle.currency + settle.terminal_digest
-    assert len(scope) == 88
+    # Verify 152-byte APXT scope: EscrowID(16) ‖ Amount(32) ‖ Currency(8) ‖ Recipient(64) ‖ TerminalDigest(32)
+    scope = settle.escrow_id + settle.amount + settle.currency + settle.recipient + settle.terminal_digest
+    assert len(scope) == 152
     last_pub = bundle.segments[-1].header.signing_pub
 
     if not _ed25519_verify(last_pub, scope, settle.sig):
-        return _fail("Step 8 Settlement Block", "SettlementSig INVALID over 88-byte APXT scope")
+        return _fail("Step 8 Settlement Block", "SettlementSig INVALID over 152-byte APXT scope")
 
     return _pass("Step 8 Settlement Block",
                  f"TerminalDigest matches; SettlementSig valid  escrow={settle.escrow_id.hex()}")

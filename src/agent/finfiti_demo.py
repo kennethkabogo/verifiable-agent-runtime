@@ -292,10 +292,11 @@ def _verify_settlement(
     escrow_id: bytes,
     amount_str: str,
     currency_str: str,
+    recipient: bytes,
 ) -> tuple[bool, str]:
     """Verify the SettlementSig in the SETTLEMENT line (spec §6).
 
-    Sig scope: EscrowID(16) ‖ Amount[32] ‖ Currency[8] ‖ TerminalDigest(32) = 88 bytes
+    Sig scope: EscrowID(16) ‖ Amount[32] ‖ Currency[8] ‖ Recipient[64] ‖ TerminalDigest(32) = 152 bytes
     """
     if not HAS_CRYPTOGRAPHY:
         return False, "pip install cryptography required for SettlementSig verification"
@@ -315,8 +316,8 @@ def _verify_settlement(
     currency_bytes = currency_str.encode()
     currency_field = currency_bytes + b' ' * (8 - len(currency_bytes))
 
-    sig_scope = escrow_id + amount_field + currency_field + bytes.fromhex(terminal_digest_hex)
-    assert len(sig_scope) == 88, f"sig scope length {len(sig_scope)} != 88"
+    sig_scope = escrow_id + amount_field + currency_field + recipient + bytes.fromhex(terminal_digest_hex)
+    assert len(sig_scope) == 152, f"sig scope length {len(sig_scope)} != 152"
 
     try:
         pub_key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(attestation["public_key"]))
@@ -536,7 +537,7 @@ def _run(base_url: str) -> bool:
 
     settle_ok, settle_reason = _verify_settlement(
         settlement_line, attestation,
-        escrow_id, str(amount_ugx), currency,
+        escrow_id, str(amount_ugx), currency, recipient,
     )
     if settle_ok:
         _ok(f"SettlementSig: {settle_reason}")

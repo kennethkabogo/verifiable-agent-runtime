@@ -1,5 +1,5 @@
 # APEX: Attested Proof of EXecution
-## Specification v2.10.1
+## Specification v2.11.0
 
 **Status:** Draft  
 **Authors:** Kenneth Kabogo  
@@ -394,7 +394,7 @@ A Settlement Block MAY be appended after the Evidence Chain. A settlement system
 | Recipient | `[64]u8` | Opaque identifier, zero-padded |
 | Condition | `u8` | `0x01` = attestation_valid_and_terminal_digest_confirmed |
 | TerminalDigest | `[32]u8` | Must match Bundle Seal terminal digest |
-| SettlementSig | `[64]u8` | Ed25519 over (EscrowID ‖ Amount ‖ Currency ‖ TerminalDigest) |
+| SettlementSig | `[64]u8` | Ed25519 over (EscrowID ‖ Amount ‖ Currency ‖ Recipient ‖ TerminalDigest) |
 
 ---
 
@@ -524,7 +524,7 @@ Ed25519_Verify(last_segment.SessionPub, BundleSeal.BundleHash, BundleSeal.SealSi
 ### Step 8: Verify Settlement Block (if present)
 ```
 assert Settlement.TerminalDigest == BundleSeal.TerminalDigest
-Ed25519_Verify(last_segment.SessionPub, EscrowID ‖ Amount ‖ Currency ‖ TerminalDigest, Settlement.SettlementSig)
+Ed25519_Verify(last_segment.SessionPub, EscrowID ‖ Amount ‖ Currency ‖ Recipient ‖ TerminalDigest, Settlement.SettlementSig)
 ```
 
 ### Step 9: L2 Verification (Optional)
@@ -764,7 +764,7 @@ APEX uses Ed25519 (Curve25519) at three points:
 | :--- | :--- | :--- |
 | Evidence packet signatures | Signs the 161-byte scope per packet | Fabricated audit trail |
 | BundleSeal signature | Signs BundleHash over TerminalDigest | False proof of clean termination |
-| SettlementSig | Signs 88-byte APXT scope | **Redirected funds** |
+| SettlementSig | Signs 152-byte APXT scope | **Redirected funds** |
 
 Ed25519 is an elliptic curve scheme. Shor's algorithm breaks the elliptic curve discrete
 logarithm problem on a sufficiently capable quantum computer; the curve choice (Curve25519
@@ -790,7 +790,7 @@ accommodate either. Implementations SHOULD NOT treat ML-DSA as the unconditional
 given active cryptographic scrutiny of lattice assumptions (see §13.5 below).
 
 The signed scope format changes in width, not structure. The 161-byte evidence packet scope,
-88-byte APXT settlement scope, and 32-byte BundleHash input remain structurally unchanged;
+152-byte APXT settlement scope, and 32-byte BundleHash input remain structurally unchanged;
 only the signature bytes appended to each grow. A MAJOR version bump (v3.0.0) handles the
 transition cleanly; v2.x and v3.x bundles are distinguishable by the version field in the
 Bundle Header.
@@ -1363,7 +1363,7 @@ SealSig    = Ed25519_Sign(keypair_B, BundleHash)
 
 ### §14.9.10 Settlement Block: APXT Signature Scope
 
-The 88-byte settlement scope uses the same structure as §15.7 but over the
+The 152-byte settlement scope uses the same structure as §15.7 but over the
 four-packet `TerminalDigest`. Signed by **Keypair B**.
 
 | Offset | Size | Field | Value |
@@ -1371,16 +1371,17 @@ four-packet `TerminalDigest`. Signed by **Keypair B**.
 | 0 | 16 | EscrowID | `deadbeefdead40008000deadbeef0001` |
 | 16 | 32 | Amount (decimal, zero-padded) | `3130303030303000000000000000000000000000000000000000000000000000` |
 | 48 | 8 | Currency (space-padded) | `5553444320202020` |
-| 56 | 32 | TerminalDigest | `25d82d7967728c23910c9c29a49b7be3076df3ea57565365eb048197c2d58a22` |
-| **88** | | **total** | |
+| 56 | 64 | Recipient (zero-padded) | `0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000` |
+| 120 | 32 | TerminalDigest | `25d82d7967728c23910c9c29a49b7be3076df3ea57565365eb048197c2d58a22` |
+| **152** | | **total** | |
 
 ```
-SettlementSig = Ed25519_Sign(keypair_B, settle_scope_88)
+SettlementSig = Ed25519_Sign(keypair_B, settle_scope_152)
 ```
 
 | Field | Value |
 |:------|:------|
-| **SettlementSig** | **`6af786709d6ca0b0f6c68224d05c3e6a524aa774612f2afb612c5a74d58e5d2c7c569e05ae13629f44d586ef330c715a79a91c2b7e4f17d7fdff3bb82361bb0b`** |
+| **SettlementSig** | **`a12dbb03b2ee89eb2bb200a8212b8523667c291431c7d244270dc4a3499542dbfb161771d15b6fbf0d492c98c950fdc981fe5ab61ddc5ef14f6b0ab77d52c601`** |
 
 ---
 
@@ -1403,7 +1404,7 @@ inputs and the §14.9.2 additional inputs:
 | TerminalDigest | `25d82d7967728c23910c9c29a49b7be3076df3ea57565365eb048197c2d58a22` |
 | BundleHash | `a73c9d4c36dd5ab879d00020a2d9f3ffec3bff628eb27fff14c284cc1477e85f` |
 | SealSig | `5117b5ef8503d0b70982d9d517064881ae540e337953ad5240071928157c4c89ce11e4a95d88865ca044e939b01999cd70d2d05c757701180ece1b64e9c04206` |
-| SettlementSig | `6af786709d6ca0b0f6c68224d05c3e6a524aa774612f2afb612c5a74d58e5d2c7c569e05ae13629f44d586ef330c715a79a91c2b7e4f17d7fdff3bb82361bb0b` |
+| SettlementSig | `a12dbb03b2ee89eb2bb200a8212b8523667c291431c7d244270dc4a3499542dbfb161771d15b6fbf0d492c98c950fdc981fe5ab61ddc5ef14f6b0ab77d52c601` |
 
 ---
 
@@ -1520,7 +1521,7 @@ Block.  The two-packet session verifies:
 
 - TerminalDigest computation over **multiple** concatenated signatures
 - Scope[2] byte layout for a packet with sequence > 1
-- Settlement signature scope (88 bytes: `EscrowID ‖ Amount ‖ Currency ‖
+- Settlement signature scope (152 bytes: `EscrowID ‖ Amount ‖ Currency ‖ Recipient ‖
   TerminalDigest`)
 
 All §14.2 fixed inputs carry over unchanged.
@@ -1645,7 +1646,7 @@ SealSig    = Ed25519_Sign(signing_key, BundleHash)
 
 ### §15.7 Settlement Block: APXT Signature Scope
 
-The 88-byte settlement signature scope (`APXT`) is formed by concatenating four
+The 152-byte settlement signature scope (`APXT`) is formed by concatenating five
 fields in order, matching the Settlement Block wire format (§6):
 
 | Offset | Size | Field | Value |
@@ -1653,16 +1654,17 @@ fields in order, matching the Settlement Block wire format (§6):
 | 0 | 16 | EscrowID | `deadbeefdead40008000deadbeef0001` |
 | 16 | 32 | Amount (decimal, zero-padded) | `3130303030303000000000000000000000000000000000000000000000000000` |
 | 48 | 8 | Currency (space-padded) | `5553444320202020` |
-| 56 | 32 | TerminalDigest | `b4d8cd5d6a7ecbe3ce8898bf111031fa70b3fd5426f9119cfa114d374236cc85` |
-| **88** | | **total** | |
+| 56 | 64 | Recipient (zero-padded) | `0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000` |
+| 120 | 32 | TerminalDigest | `b4d8cd5d6a7ecbe3ce8898bf111031fa70b3fd5426f9119cfa114d374236cc85` |
+| **152** | | **total** | |
 
 ```
-SettlementSig = Ed25519_Sign(signing_key, settle_scope_88)
+SettlementSig = Ed25519_Sign(signing_key, settle_scope_152)
 ```
 
 | Field | Value |
 |:------|:------|
-| **SettlementSig** | **`e105775ff46ee34b88165415dd2bcb131b5ca0a7b9ff08644aef3103f646bb6d7a2b44e389e57caa07ad187c4b49ed898bdc1e376216ca271959c9b9dfe21a09`** |
+| **SettlementSig** | **`a92bf1a3be00fbc62d4e4d35d1d2afe5415b4367848a4874b81b3510cdc267f427cd936755fec72532851af5a6842fbca1464a29d0d867fa720893c2e1ba0a06`** |
 
 ---
 
@@ -1678,7 +1680,7 @@ inputs plus the §15.2 additional inputs:
 | TerminalDigest | `b4d8cd5d6a7ecbe3ce8898bf111031fa70b3fd5426f9119cfa114d374236cc85` |
 | BundleHash | `eda0949b09a795f5b0f8974079252e32210f5d9c21e30d9939842d7edfded5e7` |
 | SealSig | `7a56c7866c0c20a74aafbd3dd675d299292bdebbad195067f8d362df2e149f3ca893808b4bd88ffb33eeb09d152e45132f839d5658dc56ec10b5aa3afb89e10c` |
-| SettlementSig | `e105775ff46ee34b88165415dd2bcb131b5ca0a7b9ff08644aef3103f646bb6d7a2b44e389e57caa07ad187c4b49ed898bdc1e376216ca271959c9b9dfe21a09` |
+| SettlementSig | `a92bf1a3be00fbc62d4e4d35d1d2afe5415b4367848a4874b81b3510cdc267f427cd936755fec72532851af5a6842fbca1464a29d0d867fa720893c2e1ba0a06` |
 
 ---
 
@@ -1686,6 +1688,7 @@ inputs plus the §15.2 additional inputs:
 
 | Version | Changes |
 |:---|:---|
+| 2.11.0 | **Breaking wire-format change:** `Recipient` field added to SettlementSig scope (§6); scope expands from 88 bytes to 152 bytes (`EscrowID ‖ Amount ‖ Currency ‖ Recipient ‖ TerminalDigest`). Previously `Recipient` was present in the Settlement Block wire format but absent from the signed scope, allowing a valid `SettlementSig` to verify over any `Recipient` value (recipient-substitution attack). All fixture vectors in §14.9/§15/§16 regenerated. Verifier, fixture generators, and conformance tests updated. Implementations MUST re-verify any settlement block parsed under v2.10.x or earlier. |
 | 2.10.1 | §12.1 BN254 advisory added: documents Ethereum Foundation's Dec 6 2026 classical-attack warning on BN254; scopes VAR/SP1 exposure to scalar-field-only path via `.compressed()`; pairing path confirmed dead code in v2.10.x; adds MUST-NOT conformance rule blocking `.groth16()`/`.plonk()` modes pending EF mechanism disclosure |
 | 2.10.0 | §7 Bundle Seal gains `PolicyHash` field (`[32]u8`): SHA-256 of the compliance policy evaluated during the session, or zero-filled if none; §7.1 PolicyHash Semantics added; §8 Step 7 updated with version-conditional BundleHash preimage (v2.10+ includes PolicyHash; v2.9 and below unchanged); closes the swap-P attack surface for compliance-gated settlement flows |
 | 2.9.1 | §5.8 security fixes: (1) `ProviderSigAlg` added to `provider_signed_scope` (§5.8.3); algorithm identifier was previously unsigned, enabling algorithm-confusion attacks; (2) §5.8.5 Integration Completeness Requirement added: conformant enclaves MUST originate the credential request directly rather than accepting agent-relayed provider receipts, closing the packet-suppression gap that §5.3 no-gaps alone cannot address; (3) version header corrected to v2.9.1 (was v2.8.1) |

@@ -13,7 +13,7 @@ Coverage:
   TestTerminalDigest2       (4)  — SHA-256(Sig[1]‖Sig[2]); ordering / §14 divergence
   TestBundleHash2           (3)  — BundleHash for two-packet session
   TestSealSig2              (3)  — SealSig for two-packet session
-  TestSettlementSig         (5)  — 88-byte APXT scope; SettlementSig golden value
+  TestSettlementSig         (5)  — 152-byte APXT scope; SettlementSig golden value
   TestCheckSettlementBlock  (6)  — verify.check_settlement_block() / parse_settlement_line()
 
 Run:
@@ -56,10 +56,11 @@ SEQ_1        = 1
 PAYLOAD_2 = b"world"
 SEQ_2     = 2
 
-# Settlement scope (§6 sizes): EscrowID=16, Amount=32, Currency=8
+# Settlement scope (§6 sizes): EscrowID=16, Amount=32, Currency=8, Recipient=64
 ESCROW_ID = bytes.fromhex("deadbeefdead40008000deadbeef0001")   # 16 bytes
 AMOUNT    = b"1000000" + b"\x00" * 25                           # 32 bytes: decimal zero-padded
 CURRENCY  = b"USDC    "                                         # 8 bytes: space-padded
+RECIPIENT = bytes(64)                                           # 64 bytes: zero-padded (synthetic)
 
 # ---------------------------------------------------------------------------
 # §15.8 Golden values
@@ -77,8 +78,8 @@ SEAL_SIG_2_HEX        = (
     "a893808b4bd88ffb33eeb09d152e45132f839d5658dc56ec10b5aa3afb89e10c"
 )
 SETTLE_SIG_HEX        = (
-    "e105775ff46ee34b88165415dd2bcb131b5ca0a7b9ff08644aef3103f646bb6"
-    "d7a2b44e389e57caa07ad187c4b49ed898bdc1e376216ca271959c9b9dfe21a09"
+    "a92bf1a3be00fbc62d4e4d35d1d2afe5415b4367848a4874b81b3510cdc267f4"
+    "27cd936755fec72532851af5a6842fbca1464a29d0d867fa720893c2e1ba0a06"
 )
 
 # §14 TerminalDigest for divergence tests
@@ -147,7 +148,7 @@ _TERMINAL_DIGEST_2 = _sha256(_SIG_1 + _SIG_2)
 _BUNDLE_HASH_2 = _sha256(b"APXB" + SESSION_ID + _NONCE + _PUB + _TERMINAL_DIGEST_2)
 _SEAL_SIG_2    = _KEY.sign(_BUNDLE_HASH_2)
 
-_SETTLE_SCOPE  = ESCROW_ID + AMOUNT + CURRENCY + _TERMINAL_DIGEST_2
+_SETTLE_SCOPE  = ESCROW_ID + AMOUNT + CURRENCY + RECIPIENT + _TERMINAL_DIGEST_2
 _SETTLE_SIG    = _KEY.sign(_SETTLE_SCOPE)
 
 
@@ -294,19 +295,20 @@ class TestSealSig2:
 
 class TestSettlementSig:
 
-    def test_settlement_scope_is_88_bytes(self):
-        """APXT settlement signature scope is exactly 88 bytes (§6 / §15.7)."""
-        assert len(_SETTLE_SCOPE) == 88
+    def test_settlement_scope_is_152_bytes(self):
+        """APXT settlement signature scope is exactly 152 bytes (§6 / §15.7)."""
+        assert len(_SETTLE_SCOPE) == 152
 
     def test_settlement_scope_layout(self):
-        """Field offsets in 88-byte scope: EscrowID[0:16], Amount[16:48], Currency[48:56], TerminalDigest[56:88]."""
-        assert _SETTLE_SCOPE[0:16]  == ESCROW_ID
-        assert _SETTLE_SCOPE[16:48] == AMOUNT
-        assert _SETTLE_SCOPE[48:56] == CURRENCY
-        assert _SETTLE_SCOPE[56:88] == _TERMINAL_DIGEST_2
+        """Field offsets in 152-byte scope: EscrowID[0:16], Amount[16:48], Currency[48:56], Recipient[56:120], TerminalDigest[120:152]."""
+        assert _SETTLE_SCOPE[0:16]    == ESCROW_ID
+        assert _SETTLE_SCOPE[16:48]   == AMOUNT
+        assert _SETTLE_SCOPE[48:56]   == CURRENCY
+        assert _SETTLE_SCOPE[56:120]  == RECIPIENT
+        assert _SETTLE_SCOPE[120:152] == _TERMINAL_DIGEST_2
 
     def test_settlement_sig_verifies(self):
-        """SettlementSig must verify over the 88-byte scope with the §14.2 public key."""
+        """SettlementSig must verify over the 152-byte scope with the §14.2 public key."""
         pub = Ed25519PublicKey.from_public_bytes(_PUB)
         pub.verify(_SETTLE_SIG, _SETTLE_SCOPE)   # raises on failure
 
@@ -319,7 +321,7 @@ class TestSettlementSig:
         A settlement scope with the wrong TerminalDigest (e.g. §14 value)
         MUST NOT verify against the §15 SettlementSig.
         """
-        wrong_scope = ESCROW_ID + AMOUNT + CURRENCY + bytes.fromhex(TERMINAL_DIGEST_14_HEX)
+        wrong_scope = ESCROW_ID + AMOUNT + CURRENCY + RECIPIENT + bytes.fromhex(TERMINAL_DIGEST_14_HEX)
         pub = Ed25519PublicKey.from_public_bytes(_PUB)
         with pytest.raises(InvalidSignature):
             pub.verify(_SETTLE_SIG, wrong_scope)
@@ -344,6 +346,7 @@ def _make_settlement_line() -> str:
         f":escrow_id={ESCROW_ID.hex()}"
         f":amount={AMOUNT.hex()}"
         f":currency={CURRENCY.hex()}"
+        f":recipient={RECIPIENT.hex()}"
         f":terminal_digest={_TERMINAL_DIGEST_2.hex()}"
         f":sig={_SETTLE_SIG.hex()}"
     )
@@ -362,11 +365,12 @@ def _make_evidence_packets() -> list[_v.EvidencePacket]:
 class TestCheckSettlementBlock:
 
     def test_parse_settlement_line_round_trips(self):
-        """parse_settlement_line() correctly extracts all five fields."""
+        """parse_settlement_line() correctly extracts all six fields."""
         block = _v.parse_settlement_line(_make_settlement_line())
         assert block.escrow_id        == ESCROW_ID
         assert block.amount           == AMOUNT
         assert block.currency         == CURRENCY
+        assert block.recipient        == RECIPIENT
         assert block.terminal_digest  == _TERMINAL_DIGEST_2
         assert block.sig              == _SETTLE_SIG
 
@@ -385,6 +389,7 @@ class TestCheckSettlementBlock:
             f":escrow_id={ESCROW_ID.hex()}"
             f":amount={AMOUNT.hex()}"
             f":currency={CURRENCY.hex()}"
+            f":recipient={RECIPIENT.hex()}"
             f":terminal_digest={TERMINAL_DIGEST_14_HEX}"
             f":sig={_SETTLE_SIG.hex()}"
         )
@@ -395,13 +400,14 @@ class TestCheckSettlementBlock:
         assert "TerminalDigest mismatch" in result.detail
 
     def test_invalid_settlement_sig_fails(self):
-        """A SettlementSig that doesn't verify over the 88-byte APXT scope fails."""
+        """A SettlementSig that doesn't verify over the 152-byte APXT scope fails."""
         bad_sig = bytes([s ^ 0xFF for s in _SETTLE_SIG])  # flip every bit
         bad_line = (
             f"SETTLEMENT:magic=APXT"
             f":escrow_id={ESCROW_ID.hex()}"
             f":amount={AMOUNT.hex()}"
             f":currency={CURRENCY.hex()}"
+            f":recipient={RECIPIENT.hex()}"
             f":terminal_digest={_TERMINAL_DIGEST_2.hex()}"
             f":sig={bad_sig.hex()}"
         )
