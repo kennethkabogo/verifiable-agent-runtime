@@ -1,5 +1,5 @@
 # APEX: Attested Proof of EXecution
-## Specification v2.10.0
+## Specification v2.10.1
 
 **Status:** Draft  
 **Authors:** Kenneth Kabogo  
@@ -1686,6 +1686,7 @@ inputs plus the §15.2 additional inputs:
 
 | Version | Changes |
 |:---|:---|
+| 2.10.1 | §12.1 BN254 advisory added: documents Ethereum Foundation's Dec 6 2026 classical-attack warning on BN254; scopes VAR/SP1 exposure to scalar-field-only path via `.compressed()`; pairing path confirmed dead code in v2.10.x; adds MUST-NOT conformance rule blocking `.groth16()`/`.plonk()` modes pending EF mechanism disclosure |
 | 2.10.0 | §7 Bundle Seal gains `PolicyHash` field (`[32]u8`): SHA-256 of the compliance policy evaluated during the session, or zero-filled if none; §7.1 PolicyHash Semantics added; §8 Step 7 updated with version-conditional BundleHash preimage (v2.10+ includes PolicyHash; v2.9 and below unchanged); closes the swap-P attack surface for compliance-gated settlement flows |
 | 2.9.1 | §5.8 security fixes: (1) `ProviderSigAlg` added to `provider_signed_scope` (§5.8.3); algorithm identifier was previously unsigned, enabling algorithm-confusion attacks; (2) §5.8.5 Integration Completeness Requirement added: conformant enclaves MUST originate the credential request directly rather than accepting agent-relayed provider receipts, closing the packet-suppression gap that §5.3 no-gaps alone cannot address; (3) version header corrected to v2.9.1 (was v2.8.1) |
 | 2.9.0 | §5.8 External Decision Payload added for `SECRET_ACCESS` (`0x03`) packets: ExternalDecision schema (§5.8.2), provider signature scope (§5.8.3), verifier requirements (§5.8.4); explicit witnessed/self-reported evidentiary tier split (§5.8.1); provider-agnostic `ProviderRef` + self-describing `ProviderSigAlg`; session-binding via `SessionID ‖ PrevL1Hash` in provider signature scope; DENY decision preserved in chain without invalidating verification; open question noted for human-in-the-loop approval channels; §5.4 `SECRET_ACCESS` row updated to reference §5.8 |
