@@ -722,6 +722,36 @@ Simulation-mode bundles MUST be clearly marked. An APEX verifier MUST reject sim
 | Indirect prompt injection via external content | A malicious document, repository, or web page consumed by the agent may embed instructions targeting the agent's reasoning. APEX records what the agent decided with tamper-evidence; it does not prevent a poisoned input from producing a bad decision. Constrained dispatch (§15) is the architectural mitigation: if the agent's action surface is limited to registered functions, injected instructions cannot invoke capabilities outside the manifest regardless of how the agent was manipulated. Constrained mode reduces the blast radius of a successful injection to the declared function set. |
 | Stale sealed-state replay under partition | An attacker forces a crash during a network partition (S_D→S_F in the session lifecycle), then replays a stale sealed checkpoint on RESUME. The KMS will unseal it (the PCR measurement is valid). Mitigation: the `TEMPORAL_PROOF` packet (`0x09`) at each hibernate boundary bounds the replay window to the Argon2id wall-clock cost; an attacker cannot replay a stale checkpoint faster than the memory-hard function allows. **Conformance caveat:** mitigation requires `p = 1` enforcement at Step 11. A non-conformant implementation that accepts `p > 1` reduces the sequential work bound proportionally. Full KMS-layer anti-replay (rejecting any RESUME whose sealed sequence number was already seen) remains a defence-in-depth complement and a v3.x candidate. |
 
+### 12.1 BN254 Advisory (SP1 Dependency, Classical — Not Quantum)
+
+On December 6, 2026, the Ethereum Foundation (Justin Drake, Antonio Sanso) published a security
+advisory stating BN254 "should now be treated as insecure, including against classical,
+non-quantum attackers." No technical mechanism, CVE, or paper has been published alongside the
+advisory as of this writing. This is unrelated to the lattice/quantum concerns tracked in §13.5;
+BN254's weakness is classical and curve-specific (its known thin embedding-degree/discrete-log
+margin), not a lattice assumption.
+
+**Exposure:** APEX itself does not use BN254 for any of its three Ed25519 signature surfaces
+(§13.1). BN254 enters the dependency tree transitively through SP1, the zkVM used for policy-
+compliance proofs (`p3-bn254-fr`, `slop-bn254`). As of v2.10.0, APEX's host code invokes SP1's
+`.compressed()` proof mode only; `p3-bn254-fr`/`slop-bn254` are used solely as BN254's scalar
+field (Fr) for FRI-based recursive proof compression — polynomial arithmetic secured by hash
+collision-resistance, not by BN254's pairing operation. The pairing-dependent path the EF
+advisory concerns (Groth16/PLONK, via `sp1-recursion-gnark-ffi`, used for cheap on-chain/EVM
+verification) is present in the dependency tree but is never invoked by APEX's host code.
+
+**Conformance requirement:** APEX implementations MUST NOT enable SP1's `.groth16()` or
+`.plonk()` proof modes for on-chain/EVM verification without first re-assessing this advisory;
+those modes rely on BN254's pairing structure and are squarely in scope for the weakness the EF
+advisory describes. The `.compressed()` path used in v2.10.0 is not implicated by this advisory
+under current cryptographic understanding, but no public technical writeup exists yet to confirm
+that with certainty.
+
+**Monitoring:** Track the Ethereum Foundation's follow-up technical disclosure ("A security
+warning about the BN254 curve," blog.ethereum.org, Dec 6 2026) and SP1/Succinct's own response.
+If a concrete mechanism is published that extends beyond pairing operations to BN254's
+scalar-field arithmetic generally, this assessment MUST be revisited.
+
 ---
 
 ## 13. Post-Quantum Migration Path
