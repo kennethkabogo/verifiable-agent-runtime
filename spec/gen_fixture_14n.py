@@ -298,6 +298,14 @@ print(fmt_bytes(settle_scope))
 print(f"  SettlementSig: {hex_(settle_sig)}")
 print()
 
+settlement_line = (
+    f"SETTLEMENT:magic=APXT:escrow_id={hex_(ESCROW_ID)}:amount={hex_(AMOUNT)}"
+    f":currency={hex_(CURRENCY)}:recipient={hex_(RECIPIENT)}:condition=01"
+    f":terminal_digest={hex_(terminal_digest)}:sig={hex_(settle_sig)}"
+)
+print(f"  Wire line: {settlement_line}")
+print()
+
 print("-- PCR Commitment (all-zero PCRs) --")
 print(f"  PCRCommitment: {hex_(pcr_commitment)}")
 print()

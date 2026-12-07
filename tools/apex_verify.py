@@ -141,6 +141,7 @@ class SettlementBlock:
     amount:          bytes  # 32 bytes  decimal string, zero-padded
     currency:        bytes  # 8 bytes   space-padded
     recipient:       bytes  # 64 bytes  opaque identifier, zero-padded
+    condition:       bytes  # 1 byte    MUST be 0x01; outside signed scope (§6)
     terminal_digest: bytes  # 32 bytes  must match BundleSeal
     sig:             bytes  # 64 bytes  over 152-byte APXT scope
 
@@ -293,6 +294,7 @@ def parse_settlement(line: str) -> SettlementBlock:
         amount          = _unhex(f["amount"],           "amount",          32),
         currency        = _unhex(f["currency"],         "currency",         8),
         recipient       = _unhex(f["recipient"],        "recipient",       64),
+        condition       = _unhex(f["condition"],        "condition",        1),
         terminal_digest = _unhex(f["terminal_digest"],  "terminal_digest", 32),
         sig             = _unhex(f["sig"],              "sig",             64),
     )
@@ -815,6 +817,10 @@ def step_8_settlement(bundle: Bundle) -> CheckResult:
 
     settle = bundle.settlement
     seal   = bundle.bundle_seal
+
+    if settle.condition != b"\x01":
+        return _fail("Step 8 Settlement Block",
+                     f"Condition must be 0x01 — got {settle.condition.hex()}")
 
     # Assert TerminalDigest matches
     if settle.terminal_digest != seal.terminal_digest:

@@ -1,5 +1,5 @@
 # APEX: Attested Proof of EXecution
-## Specification v2.11.0
+## Specification v2.11.1
 
 **Status:** Draft  
 **Authors:** Kenneth Kabogo  
@@ -395,6 +395,13 @@ A Settlement Block MAY be appended after the Evidence Chain. A settlement system
 | Condition | `u8` | `0x01` = attestation_valid_and_terminal_digest_confirmed |
 | TerminalDigest | `[32]u8` | Must match Bundle Seal terminal digest |
 | SettlementSig | `[64]u8` | Ed25519 over (EscrowID ‖ Amount ‖ Currency ‖ Recipient ‖ TerminalDigest) |
+
+`Condition` MUST be `0x01`. Verifiers MUST reject a Settlement Block whose `Condition`
+is any other value. `Condition` is intentionally outside the SettlementSig scope: no
+second condition type is defined, so there is no alternate value an attacker could
+substitute to change settlement semantics, and signing a field with exactly one valid
+value adds no security. If a future revision defines additional condition types, this
+field MUST move into the signed scope at that point.
 
 ---
 
@@ -1688,6 +1695,7 @@ inputs plus the §15.2 additional inputs:
 
 | Version | Changes |
 |:---|:---|
+| 2.11.1 | §6 clarifies that `Condition` MUST be `0x01`; verifiers MUST reject any other value. Found by applying the same destination-binding check that surfaced the `Recipient` gap (2.11.0) to the Settlement Block's other unsigned field. Unlike `Recipient`, `Condition` has no second defined value to substitute, so it stays outside the signed scope rather than triggering another wire-format break; the fix is a verifier-side reject, not a scope change. All three reference verifiers (`verify.py`, `apex_verify.py`, `finfiti_demo.py`) updated; conformance test added. |
 | 2.11.0 | **Breaking wire-format change:** `Recipient` field added to SettlementSig scope (§6); scope expands from 88 bytes to 152 bytes (`EscrowID ‖ Amount ‖ Currency ‖ Recipient ‖ TerminalDigest`). Previously `Recipient` was present in the Settlement Block wire format but absent from the signed scope, allowing a valid `SettlementSig` to verify over any `Recipient` value (recipient-substitution attack). All fixture vectors in §14.9/§15/§16 regenerated. Verifier, fixture generators, and conformance tests updated. Implementations MUST re-verify any settlement block parsed under v2.10.x or earlier. |
 | 2.10.1 | §12.1 BN254 advisory added: documents Ethereum Foundation's Dec 6 2026 classical-attack warning on BN254; scopes VAR/SP1 exposure to scalar-field-only path via `.compressed()`; pairing path confirmed dead code in v2.10.x; adds MUST-NOT conformance rule blocking `.groth16()`/`.plonk()` modes pending EF mechanism disclosure |
 | 2.10.0 | §7 Bundle Seal gains `PolicyHash` field (`[32]u8`): SHA-256 of the compliance policy evaluated during the session, or zero-filled if none; §7.1 PolicyHash Semantics added; §8 Step 7 updated with version-conditional BundleHash preimage (v2.10+ includes PolicyHash; v2.9 and below unchanged); closes the swap-P attack surface for compliance-gated settlement flows |

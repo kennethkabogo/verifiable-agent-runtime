@@ -347,6 +347,7 @@ def _make_settlement_line() -> str:
         f":amount={AMOUNT.hex()}"
         f":currency={CURRENCY.hex()}"
         f":recipient={RECIPIENT.hex()}"
+        f":condition=01"
         f":terminal_digest={_TERMINAL_DIGEST_2.hex()}"
         f":sig={_SETTLE_SIG.hex()}"
     )
@@ -365,12 +366,13 @@ def _make_evidence_packets() -> list[_v.EvidencePacket]:
 class TestCheckSettlementBlock:
 
     def test_parse_settlement_line_round_trips(self):
-        """parse_settlement_line() correctly extracts all six fields."""
+        """parse_settlement_line() correctly extracts all seven fields."""
         block = _v.parse_settlement_line(_make_settlement_line())
         assert block.escrow_id        == ESCROW_ID
         assert block.amount           == AMOUNT
         assert block.currency         == CURRENCY
         assert block.recipient        == RECIPIENT
+        assert block.condition        == b"\x01"
         assert block.terminal_digest  == _TERMINAL_DIGEST_2
         assert block.sig              == _SETTLE_SIG
 
@@ -390,6 +392,7 @@ class TestCheckSettlementBlock:
             f":amount={AMOUNT.hex()}"
             f":currency={CURRENCY.hex()}"
             f":recipient={RECIPIENT.hex()}"
+            f":condition=01"
             f":terminal_digest={TERMINAL_DIGEST_14_HEX}"
             f":sig={_SETTLE_SIG.hex()}"
         )
@@ -408,6 +411,7 @@ class TestCheckSettlementBlock:
             f":amount={AMOUNT.hex()}"
             f":currency={CURRENCY.hex()}"
             f":recipient={RECIPIENT.hex()}"
+            f":condition=01"
             f":terminal_digest={_TERMINAL_DIGEST_2.hex()}"
             f":sig={bad_sig.hex()}"
         )
@@ -425,6 +429,24 @@ class TestCheckSettlementBlock:
         packets = _make_evidence_packets()
         result  = _v.check_settlement_block(block, packets, wrong_pub)
         assert not result.passed
+
+    def test_condition_not_one_fails(self):
+        """A Settlement Block whose Condition != 0x01 MUST be rejected (§6)."""
+        bad_line = (
+            f"SETTLEMENT:magic=APXT"
+            f":escrow_id={ESCROW_ID.hex()}"
+            f":amount={AMOUNT.hex()}"
+            f":currency={CURRENCY.hex()}"
+            f":recipient={RECIPIENT.hex()}"
+            f":condition=00"
+            f":terminal_digest={_TERMINAL_DIGEST_2.hex()}"
+            f":sig={_SETTLE_SIG.hex()}"
+        )
+        block   = _v.parse_settlement_line(bad_line)
+        packets = _make_evidence_packets()
+        result  = _v.check_settlement_block(block, packets, _PUB)
+        assert not result.passed
+        assert "Condition must be 0x01" in result.detail
 
     def test_extract_settlement_returns_none_when_absent(self):
         """extract_settlement() returns None when no SETTLEMENT: line is present."""

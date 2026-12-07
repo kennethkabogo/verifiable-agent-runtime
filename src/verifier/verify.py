@@ -87,6 +87,7 @@ class SettlementBlock:
     amount: bytes           # 32 bytes — decimal string, zero-padded
     currency: bytes         # 8 bytes  — ISO 4217, space-padded
     recipient: bytes        # 64 bytes — opaque identifier, zero-padded
+    condition: bytes        # 1 byte   — MUST be 0x01; outside signed scope (§6)
     terminal_digest: bytes  # 32 bytes — must equal bundle-seal TerminalDigest
     sig: bytes              # 64 bytes — Ed25519 over 152-byte APXT scope
 
@@ -188,6 +189,7 @@ def parse_settlement_line(line: str) -> SettlementBlock:
         amount=_unhex(fields["amount"],                   "amount",          32),
         currency=_unhex(fields["currency"],               "currency",         8),
         recipient=_unhex(fields["recipient"],             "recipient",       64),
+        condition=_unhex(fields["condition"],              "condition",        1),
         terminal_digest=_unhex(fields["terminal_digest"], "terminal_digest", 32),
         sig=_unhex(fields["sig"],                         "sig",             64),
     )
@@ -471,22 +473,29 @@ def check_settlement_block(
 ) -> CheckResult:
     """§8 Step 8: verify the Settlement Block against the evidence chain.
 
-    1. Recompute TerminalDigest = SHA-256(Sig[1] ‖ … ‖ Sig[N]) from the
+    1. Assert settlement.condition == 0x01 (§6; only defined value).
+    2. Recompute TerminalDigest = SHA-256(Sig[1] ‖ … ‖ Sig[N]) from the
        collected evidence packets.
-    2. Assert settlement.terminal_digest matches that value.
-    3. Verify SettlementSig over the 88-byte APXT scope:
-         EscrowID(16) ‖ Amount(32) ‖ Currency(8) ‖ TerminalDigest(32)
+    3. Assert settlement.terminal_digest matches that value.
+    4. Verify SettlementSig over the 152-byte APXT scope:
+         EscrowID(16) ‖ Amount(32) ‖ Currency(8) ‖ Recipient(64) ‖ TerminalDigest(32)
     """
+    if settlement.condition != b"\x01":
+        return CheckResult(
+            "§8 Settlement Block", False,
+            f"Condition must be 0x01 — got {settlement.condition.hex()}",
+        )
+
     if not packets:
         return CheckResult(
             "§8 Settlement Block", False,
             "no evidence packets — cannot compute TerminalDigest",
         )
 
-    # Step 1: recompute TerminalDigest from evidence chain
+    # Step 2: recompute TerminalDigest from evidence chain
     terminal_digest = hashlib.sha256(b"".join(pkt.sig for pkt in packets)).digest()
 
-    # Step 2: cross-check against Settlement Block's claimed TerminalDigest
+    # Step 3: cross-check against Settlement Block's claimed TerminalDigest
     if settlement.terminal_digest != terminal_digest:
         return CheckResult(
             "§8 Settlement Block", False,
@@ -495,7 +504,7 @@ def check_settlement_block(
             f"  from settlement     : {settlement.terminal_digest.hex()}",
         )
 
-    # Step 3: verify SettlementSig over 152-byte APXT scope
+    # Step 4: verify SettlementSig over 152-byte APXT scope
     if not _ED25519_AVAILABLE:
         return CheckResult(
             "§8 Settlement Block", True,

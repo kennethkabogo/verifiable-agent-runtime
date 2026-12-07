@@ -304,9 +304,13 @@ def _verify_settlement(
     fields              = _parse_kv_line(settlement_line)
     terminal_digest_hex = fields.get("terminal_digest", "")
     sig_hex             = fields.get("sig", "")
+    condition_hex       = fields.get("condition", "")
 
     if not terminal_digest_hex or not sig_hex:
         return False, "malformed SETTLEMENT line"
+
+    if condition_hex != "01":
+        return False, f"Condition must be 0x01 — got {condition_hex!r}"
 
     # Amount: zero-padded to 32 bytes (spec §6)
     amount_bytes = amount_str.encode()
