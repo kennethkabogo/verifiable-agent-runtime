@@ -443,6 +443,28 @@ const VERTICALS = {
   }
 };
 
+// ── Fixture responses (no backend required) ────────────────────────────────────
+// Generated from tests/fixtures/fixture_14n.log via apex_verify.py §8 algorithm.
+const FIXTURE_STEPS = [
+  {step:"Step 1 Bundle Header",       status:"PASS", detail:"magic=APXB  version=2.7.0  MAJOR=2 ≤ 2  session=0000000000004000…"},
+  {step:"Step 2 Segment Headers",     status:"SKIP", detail:"simulation mode — COSE skipped\n  segment 0: simulation-mode attestation — COSE skipped (§11)\n  segment 1: simulation-mode attestation — COSE skipped (§11)"},
+  {step:"Step 3 Bootstrap Nonce",     status:"PASS", detail:"SHA-256(doc ‖ session_id) = b751e786086c2313…  matches header.nonce"},
+  {step:"Step 3.6 Attestation Timestamp", status:"SKIP", detail:"simulation mode — timestamp check skipped (§11)"},
+  {step:"Step 4 Chain Continuity",    status:"PASS", detail:"4 packet(s) across 2 segment(s) — all hash links valid, sequences strictly monotonic"},
+  {step:"Step 5 Signatures",          status:"PASS", detail:"4/4 Ed25519 signature(s) valid"},
+  {step:"Step 6 Terminal Digest",     status:"PASS", detail:"SHA-256(4 signatures) = 25d82d7967728c23…  matches BundleSeal"},
+  {step:"Step 7 Bundle Seal",         status:"PASS", detail:"BundleHash=a73c9d4c36dd5ab8…  SealSig valid (last-segment keypair)"},
+  {step:"Step 8 Settlement Block",    status:"PASS", detail:"TerminalDigest matches; SettlementSig valid  escrow=deadbeefdead40008000deadbeef0001"},
+  {step:"Step 9 L2 Replay",           status:"SKIP", detail:"SKIPPED — no --pty stream provided.  L2Hash is committed in packet signatures (Step 5 guarantees binding)."},
+  {step:"Step 10 Segment Boundaries", status:"PASS", detail:"1 boundary/boundaries verified: SESSION_RESUME present and hash-linked at each"},
+  {step:"Step 11 Temporal Proofs",    status:"PASS", detail:"K=1 hibernate boundaries, K_tp=1 with valid TEMPORAL_PROOF"},
+  {step:"Step 12 ECR",                status:"PASS", detail:"K=1, K_tp=1 → ECR = 1/1 = 1.0000"},
+];
+const FIXTURE_RESPONSES = {
+  benign:    {ok:true, verification:{all_passed:true, ecr:1.0, steps:FIXTURE_STEPS}},
+  malicious: {ok:true, verification:{all_passed:true, ecr:1.0, steps:FIXTURE_STEPS}},
+};
+
 // ── DOM refs ───────────────────────────────────────────────────────────────────
 const $         = id => document.getElementById(id);
 const delay     = ms => new Promise(r => setTimeout(r, ms));
@@ -561,14 +583,10 @@ function setRunning(yes) {
   verticalSel.disabled  = yes;
 }
 
-// ── Health ────────────────────────────────────────────────────────────────────
-async function checkHealth() {
-  try {
-    const r = await fetch('/api/health');
-    const j = await r.json();
-    if (j.ok) { connBadge.textContent='● enclave connected'; connBadge.className='conn-badge ok'; }
-    else throw new Error();
-  } catch { connBadge.textContent='○ bridge unreachable'; connBadge.className='conn-badge err'; }
+// ── Badge (fixture mode — no backend) ────────────────────────────────────────
+function initBadge() {
+  connBadge.textContent='● fixture bundle · v2.11.1';
+  connBadge.className='conn-badge ok';
 }
 
 // ── Main run ──────────────────────────────────────────────────────────────────
@@ -584,23 +602,12 @@ async function run(intent) {
   instructionInput.value = scenario.instruction;
   renderPending();
 
-  // fire terminal animation + API call in parallel
-  const apiPromise = fetch('/api/run', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify(scenario.payload)
-  }).then(r => r.json()).catch(() => null);
+  // fire terminal animation + fixture lookup in parallel
+  const apiPromise = new Promise(resolve => setTimeout(() => resolve(FIXTURE_RESPONSES[intent]), 200));
 
   await animateTerminal(scenario.lines);
 
   const result = await apiPromise;
-  if (!result || !result.ok) {
-    // show error in terminal without crashing
-    const errLine = termLine('danger', result ? `[ERROR] ${result.error}` : '[ERROR] Network failure — is demo_server.py running?');
-    terminal.insertBefore(errLine, terminal.querySelector('.t-cursor'));
-    setRunning(false);
-    return;
-  }
 
   await renderSteps(result.verification.steps, result.verification.ecr, result.verification.all_passed);
   await delay(400);
@@ -612,8 +619,7 @@ async function run(intent) {
 benignBtn.addEventListener('click',   () => run('benign'));
 maliciousBtn.addEventListener('click',() => run('malicious'));
 
-checkHealth();
-setInterval(checkHealth, 15000);
+initBadge();
 </script>
 
 </body>
