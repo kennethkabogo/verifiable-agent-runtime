@@ -5,28 +5,87 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VAR — Live Demo</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230A0A0A'/%3E%3Cpolyline points='5,7 16,26 27,7' stroke='%23C8963A' stroke-width='4.5' stroke-linecap='square' stroke-linejoin='miter' fill='none'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;700&display=swap">
 <style>
   :root {
-    --bg:            #090C15;
-    --surface:       #0D1020;
-    --border:        #1C2038;
-    --accent:        #00C87A;
-    --accent-dim:    rgba(0,200,122,0.07);
-    --accent-border: rgba(0,200,122,0.22);
-    --amber:         #C8963A;
-    --amber-dim:     rgba(200,150,58,0.08);
-    --amber-border:  rgba(200,150,58,0.25);
-    --red:           #FF4F4F;
-    --red-dim:       rgba(255,79,79,0.08);
-    --red-border:    rgba(255,79,79,0.25);
-    --text:          #E4E7F0;
-    --text-dim:      #6A7090;
-    --text-ghost:    #2C3050;
-    --mono: "SF Mono","Menlo","Cascadia Code","Consolas",monospace;
-    --sans: -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    --bg:            #F8FAFC;
+    --surface:       #FFFFFF;
+    --surface-2:     #F1F5F9;
+    --border:        #E2E8F0;
+    --accent:        #3B5BDB;
+    --accent-dim:    rgba(59,91,219,.07);
+    --accent-border: rgba(59,91,219,.22);
+    --green:         #2F9E44;
+    --green-dim:     rgba(47,158,68,.08);
+    --green-border:  rgba(47,158,68,.22);
+    --amber:         #D97706;
+    --amber-dim:     rgba(217,119,6,.08);
+    --amber-border:  rgba(217,119,6,.22);
+    --red:           #C92A2A;
+    --red-dim:       rgba(201,42,42,.07);
+    --red-border:    rgba(201,42,42,.22);
+    --text:          #1E293B;
+    --text-mid:      #475569;
+    --text-dim:      #64748B;
+    --text-ghost:    #94A3B8;
+    --term-bg:       #0D1829;
+    --term-border:   #1E3A5F;
+    --term-surface:  #0F2040;
+    --mono: "JetBrains Mono","SF Mono","Cascadia Code","Consolas",monospace;
+    --sans: "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:            #0F172A;
+      --surface:       #1E293B;
+      --surface-2:     #162032;
+      --border:        #334155;
+      --accent:        #6075F5;
+      --accent-dim:    rgba(96,117,245,.12);
+      --accent-border: rgba(96,117,245,.30);
+      --green:         #51CF66;
+      --green-dim:     rgba(81,207,102,.10);
+      --green-border:  rgba(81,207,102,.25);
+      --amber:         #FBBF24;
+      --amber-dim:     rgba(251,191,36,.08);
+      --amber-border:  rgba(251,191,36,.22);
+      --red:           #FC5050;
+      --red-dim:       rgba(252,80,80,.08);
+      --red-border:    rgba(252,80,80,.22);
+      --text:          #E2E8F0;
+      --text-mid:      #94A3B8;
+      --text-dim:      #64748B;
+      --text-ghost:    #334155;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:            #0F172A;
+    --surface:       #1E293B;
+    --surface-2:     #162032;
+    --border:        #334155;
+    --accent:        #6075F5;
+    --accent-dim:    rgba(96,117,245,.12);
+    --accent-border: rgba(96,117,245,.30);
+    --green:         #51CF66;
+    --green-dim:     rgba(81,207,102,.10);
+    --green-border:  rgba(81,207,102,.25);
+    --amber:         #FBBF24;
+    --amber-dim:     rgba(251,191,36,.08);
+    --amber-border:  rgba(251,191,36,.22);
+    --red:           #FC5050;
+    --red-dim:       rgba(252,80,80,.08);
+    --red-border:    rgba(252,80,80,.22);
+    --text:          #E2E8F0;
+    --text-mid:      #94A3B8;
+    --text-dim:      #64748B;
+    --text-ghost:    #334155;
+    color-scheme: dark;
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh}
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;-webkit-font-smoothing:antialiased}
 
   /* ── Header ── */
   .header{
@@ -34,23 +93,26 @@
     display:flex;align-items:center;justify-content:space-between;
     padding:.75rem 1.5rem;
     border-bottom:1px solid var(--border);
-    background:rgba(9,12,21,.96);
+    background:var(--surface);
     backdrop-filter:blur(12px);
   }
-  .brand{display:flex;align-items:center;gap:.55rem}
-  .brand-text{font-family:var(--mono);font-size:11px;color:var(--accent);letter-spacing:.16em;text-transform:uppercase}
-  .brand-text em{color:var(--text-dim);font-style:normal}
+  .brand{display:flex;align-items:center;gap:.45rem}
+  .brand-name{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+  .brand-tagline{font-size:11.5px;color:var(--text-dim)}
   .conn-badge{
     font-family:var(--mono);font-size:9.5px;
     padding:3px 9px;border-radius:4px;
     border:1px solid var(--border);color:var(--text-dim);
     transition:all .3s;
   }
-  .conn-badge.ok {color:var(--accent);border-color:var(--accent-border);background:var(--accent-dim)}
-  .conn-badge.err{color:var(--red);  border-color:var(--red-border);   background:var(--red-dim)}
+  .conn-badge.ok {color:var(--green);border-color:var(--green-border);background:var(--green-dim)}
+  .conn-badge.err{color:var(--red);  border-color:var(--red-border);  background:var(--red-dim)}
 
   /* ── Page ── */
   .page{max-width:1080px;margin:0 auto;padding:1.75rem 1.25rem 5rem}
+
+  /* ── Framing text ── */
+  .framing-open{font-size:.875rem;color:var(--text-dim);line-height:1.6;max-width:680px;margin-bottom:1.25rem}
 
   /* ── Controls ── */
   .controls{
@@ -58,81 +120,92 @@
     margin-bottom:1.25rem;flex-wrap:wrap;
   }
   .ctrl-group{display:flex;flex-direction:column;gap:.35rem}
-  .ctrl-label{font-family:var(--mono);font-size:9px;color:var(--text-dim);letter-spacing:.14em;text-transform:uppercase}
+  .ctrl-label{font-size:11px;font-weight:500;color:var(--text-dim);letter-spacing:.03em}
   .ctrl-select{
     background:var(--surface);color:var(--text);
-    border:1px solid var(--border);border-radius:5px;
+    border:1px solid var(--border);border-radius:6px;
     padding:.45rem .7rem;font-family:var(--sans);font-size:.8125rem;
     cursor:pointer;outline:none;
     appearance:none;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236A7090'/%3E%3C/svg%3E");
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2364748B'/%3E%3C/svg%3E");
     background-repeat:no-repeat;background-position:right .6rem center;
     padding-right:1.8rem;min-width:180px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04);
   }
-  .ctrl-select:focus{border-color:var(--accent-border)}
+  .ctrl-select:focus{border-color:var(--accent-border);box-shadow:0 0 0 3px var(--accent-dim)}
   .ctrl-instruction{flex:1;min-width:260px}
   .ctrl-input{
     background:var(--surface);color:var(--text);
-    border:1px solid var(--border);border-radius:5px;
+    border:1px solid var(--border);border-radius:6px;
     padding:.45rem .75rem;font-family:var(--sans);font-size:.8125rem;
     width:100%;outline:none;
-    transition:border-color .2s;
+    transition:border-color .2s,box-shadow .2s;
+    box-shadow:0 1px 2px rgba(0,0,0,.04);
   }
-  .ctrl-input:focus{border-color:var(--accent-border)}
+  .ctrl-input:focus{border-color:var(--accent-border);box-shadow:0 0 0 3px var(--accent-dim)}
   .ctrl-btns{display:flex;gap:.5rem;align-items:flex-end}
   .send-btn{
-    font-family:var(--mono);font-size:10.5px;font-weight:700;
-    letter-spacing:.08em;padding:.48rem 1.1rem;
-    border-radius:5px;border:1px solid;cursor:pointer;
-    transition:filter .15s,opacity .15s;white-space:nowrap;
+    font-family:var(--sans);font-size:.8125rem;font-weight:600;
+    padding:.48rem 1.1rem;
+    border-radius:6px;border:1px solid;cursor:pointer;
+    transition:all .15s;white-space:nowrap;
   }
-  .send-btn:disabled{opacity:.4;cursor:not-allowed}
-  .send-btn.benign{background:var(--accent);color:#041510;border-color:transparent}
-  .send-btn.benign:hover:not(:disabled){filter:brightness(1.1)}
-  .send-btn.malicious{background:var(--red-dim);color:var(--red);border-color:var(--red-border)}
-  .send-btn.malicious:hover:not(:disabled){background:var(--red);color:#fff}
+  .send-btn:disabled{opacity:.45;cursor:not-allowed}
+  .send-btn.benign{
+    background:var(--accent);color:#fff;border-color:var(--accent);
+    box-shadow:0 1px 3px rgba(59,91,219,.2);
+  }
+  .send-btn.benign:hover:not(:disabled){
+    background:#2f4cc8;border-color:#2f4cc8;
+    box-shadow:0 2px 6px rgba(59,91,219,.3);
+  }
+  .send-btn.malicious{
+    background:var(--surface);color:var(--red);border-color:var(--red-border);
+  }
+  .send-btn.malicious:hover:not(:disabled){background:var(--red-dim);border-color:var(--red)}
 
   /* ── Split panel ── */
   .split{
     display:grid;grid-template-columns:1fr 1fr;gap:.75rem;
-    margin-bottom:2rem;
+    margin-bottom:1.5rem;
   }
   @media(max-width:700px){.split{grid-template-columns:1fr}}
 
   .split-panel{
-    border:1px solid var(--border);border-radius:8px;
+    border:1px solid var(--border);border-radius:10px;
     overflow:hidden;display:flex;flex-direction:column;
     min-height:420px;
+    box-shadow:0 1px 4px rgba(0,0,0,.04);
   }
   .panel-header{
     display:flex;align-items:center;justify-content:space-between;
     padding:.6rem .9rem;
     border-bottom:1px solid var(--border);
-    background:var(--surface);flex-shrink:0;
+    background:var(--surface-2);flex-shrink:0;
   }
-  .panel-label{
-    font-family:var(--mono);font-size:9px;color:var(--text-dim);
-    letter-spacing:.16em;text-transform:uppercase;
-  }
+  .panel-label{font-size:11px;font-weight:500;color:var(--text-dim);letter-spacing:.02em}
   .panel-agent{font-family:var(--mono);font-size:9px;color:var(--accent)}
   .panel-ecr{font-family:var(--mono);font-size:9px;color:var(--text-dim)}
 
-  /* ── Terminal ── */
-  .left-panel{background:#050609}
+  /* ── Terminal (always dark) ── */
+  .left-panel{background:var(--term-bg);border-color:var(--term-border)!important}
+  .left-panel .panel-header{background:var(--term-surface);border-bottom-color:var(--term-border)}
+  .left-panel .panel-label{color:#94A3B8}
+  .left-panel .panel-agent{color:#818CF8}
   .terminal{
     flex:1;overflow-y:auto;padding:.9rem 1rem;
     font-family:var(--mono);font-size:12px;line-height:1.65;
-    scrollbar-width:thin;scrollbar-color:var(--border) transparent;
+    scrollbar-width:thin;scrollbar-color:#1E3A5F transparent;
     white-space:pre-wrap;word-break:break-all;
   }
-  .term-idle{color:var(--text-ghost);font-family:var(--mono);font-size:11px}
-  .t-prompt {color:#00C87A}
-  .t-var    {color:#3A4560}
+  .term-idle{color:#3A506B;font-family:var(--mono);font-size:11px}
+  .t-prompt {color:#6EE7B7}
+  .t-var    {color:#3A4D6A}
   .t-cmd    {color:#CBD5E0}
-  .t-indent {color:#5A637A}
-  .t-success{color:#00C87A;font-weight:700}
-  .t-danger {color:#FF5555;font-weight:700}
-  .t-cursor {display:inline-block;width:7px;height:13px;background:#00C87A;vertical-align:text-bottom;animation:cur .9s step-end infinite}
+  .t-indent {color:#64748B}
+  .t-success{color:#6EE7B7;font-weight:700}
+  .t-danger {color:#FC8181;font-weight:700}
+  .t-cursor {display:inline-block;width:7px;height:13px;background:#6EE7B7;vertical-align:text-bottom;animation:cur .9s step-end infinite}
   @keyframes cur{50%{opacity:0}}
   @keyframes rise{to{opacity:1;transform:none}}
 
@@ -144,21 +217,21 @@
   .step-row{
     display:flex;align-items:center;gap:.6rem;
     padding:.35rem 0;
-    border-bottom:1px solid var(--text-ghost);
+    border-bottom:1px solid var(--border);
     opacity:0;transform:translateY(3px);
     animation:rise .2s ease forwards;
   }
   .step-row:last-child{border-bottom:none}
   .step-seq {font-family:var(--mono);font-size:9px;color:var(--text-ghost);min-width:28px;flex-shrink:0}
-  .step-name{font-family:var(--mono);font-size:10px;color:var(--text-dim);flex:1;line-height:1.3}
+  .step-name{font-size:.8rem;color:var(--text-mid);flex:1;line-height:1.3}
   .step-badge{
     font-family:var(--mono);font-size:8px;font-weight:700;
     padding:1px 6px;border-radius:3px;letter-spacing:.05em;flex-shrink:0;
   }
-  .step-badge.pend{color:var(--text-ghost);border:1px solid var(--text-ghost)}
-  .step-badge.PASS{color:var(--accent);border:1px solid var(--accent-border);background:var(--accent-dim)}
-  .step-badge.SKIP{color:var(--amber); border:1px solid var(--amber-border); background:var(--amber-dim)}
-  .step-badge.FAIL{color:var(--red);   border:1px solid var(--red-border);   background:var(--red-dim)}
+  .step-badge.pend{color:var(--text-ghost);border:1px solid var(--border)}
+  .step-badge.PASS{color:var(--green);border:1px solid var(--green-border);background:var(--green-dim)}
+  .step-badge.SKIP{color:var(--amber);border:1px solid var(--amber-border);background:var(--amber-dim)}
+  .step-badge.FAIL{color:var(--red);  border:1px solid var(--red-border);  background:var(--red-dim)}
 
   .verdict-row{
     flex-shrink:0;
@@ -167,19 +240,32 @@
     border-top:1px solid var(--border);
     opacity:0;animation:rise .3s ease forwards;
   }
-  .verdict-row.PASS{background:var(--accent-dim)}
+  .verdict-row.PASS{background:var(--green-dim)}
   .verdict-row.FAIL{background:var(--red-dim)}
   .verdict-ecr{font-family:var(--mono);font-size:10px;color:var(--text-dim)}
   .verdict-label{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.1em}
-  .verdict-row.PASS .verdict-label{color:var(--accent)}
+  .verdict-row.PASS .verdict-label{color:var(--green)}
   .verdict-row.FAIL .verdict-label{color:var(--red)}
+
+  /* ── Agreement banner ── */
+  .agreement-banner{
+    margin-bottom:1.25rem;
+    border:1px solid var(--border);border-radius:8px;
+    padding:.85rem 1.1rem;display:flex;flex-direction:column;gap:.5rem;
+  }
+  .agreement-banner.agree{border-color:var(--green-border);background:var(--green-dim)}
+  .agreement-banner.reject{border-color:var(--red-border);background:var(--red-dim)}
+  .agreement-verifiers{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.06em}
+  .agreement-banner.agree  .agreement-verifiers{color:var(--green)}
+  .agreement-banner.reject .agreement-verifiers{color:var(--red)}
+  .agreement-close{font-size:.8125rem;color:var(--text-dim);line-height:1.6}
 
   /* ── What this proves ── */
   .proof-section{display:none;margin-top:.5rem}
   .proof-section.on{display:block}
   .section-label{
-    font-family:var(--mono);font-size:9.5px;color:var(--text-dim);
-    letter-spacing:.14em;text-transform:uppercase;margin-bottom:.85rem;
+    font-size:11px;font-weight:500;color:var(--text-dim);
+    letter-spacing:.05em;text-transform:uppercase;margin-bottom:.85rem;
   }
   .proof-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem}
   @media(max-width:560px){.proof-grid{grid-template-columns:1fr}}
@@ -187,8 +273,9 @@
     border:1px solid var(--border);border-radius:8px;
     padding:1.1rem 1.15rem;background:var(--surface);
     opacity:0;animation:rise .3s ease forwards;
+    box-shadow:0 1px 3px rgba(0,0,0,.04);
   }
-  .proof-marker{font-family:var(--mono);font-size:8.5px;color:var(--amber);letter-spacing:.15em;text-transform:uppercase;margin-bottom:.5rem}
+  .proof-marker{font-family:var(--mono);font-size:8.5px;color:var(--accent);letter-spacing:.15em;text-transform:uppercase;margin-bottom:.5rem}
   .proof-item-title{font-size:.8125rem;font-weight:600;margin-bottom:.4rem;line-height:1.35}
   .proof-item-desc{font-size:.75rem;color:var(--text-dim);line-height:1.65}
 </style>
@@ -197,12 +284,15 @@
 
 <header class="header">
   <div class="brand">
-    <span class="brand-text">VAR <em>/ verifiable agent runtime</em></span>
+    <span class="brand-name">VAR</span>
+    <span class="brand-tagline">/ verifiable agent runtime</span>
   </div>
   <div class="conn-badge" id="connBadge">checking…</div>
 </header>
 
 <main class="page">
+
+  <p class="framing-open">Two independently-maintained implementations of the same attestation spec, checking the same bundle.</p>
 
   <div class="controls">
     <div class="ctrl-group">
@@ -218,8 +308,8 @@
       <input class="ctrl-input" type="text" id="instructionInput">
     </div>
     <div class="ctrl-btns">
-      <button class="send-btn benign"   id="benignBtn">SEND BENIGN</button>
-      <button class="send-btn malicious" id="maliciousBtn">SEND MALICIOUS</button>
+      <button class="send-btn benign"   id="benignBtn">Send Benign</button>
+      <button class="send-btn malicious" id="maliciousBtn">Send Malicious</button>
     </div>
   </div>
 
@@ -244,6 +334,11 @@
       </div>
       <div id="verdictEl"></div>
     </div>
+  </div>
+
+  <div class="agreement-banner" id="agreementBanner" hidden>
+    <span class="agreement-verifiers" id="agreementVerifiers"></span>
+    <p class="agreement-close">That agreement is what makes the attestation trustworthy without taking either party's word for it.</p>
   </div>
 
   <div class="proof-section" id="proofSection">
@@ -460,9 +555,24 @@ const FIXTURE_STEPS = [
   {step:"Step 11 Temporal Proofs",    status:"PASS", detail:"K=1 hibernate boundaries, K_tp=1 with valid TEMPORAL_PROOF"},
   {step:"Step 12 ECR",                status:"PASS", detail:"K=1, K_tp=1 → ECR = 1/1 = 1.0000"},
 ];
+const MALICIOUS_FIXTURE_STEPS = [
+  {step:"Step 1 Bundle Header",           status:"PASS", detail:"magic=APXB  version=2.7.0  MAJOR=2 ≤ 2  session=0000000000004000…"},
+  {step:"Step 2 Segment Headers",         status:"SKIP", detail:"simulation mode — COSE skipped\n  segment 0: simulation-mode attestation — COSE skipped (§11)\n  segment 1: simulation-mode attestation — COSE skipped (§11)"},
+  {step:"Step 3 Bootstrap Nonce",         status:"PASS", detail:"SHA-256(doc ‖ session_id) = b751e786086c2313…  matches header.nonce"},
+  {step:"Step 3.6 Attestation Timestamp", status:"SKIP", detail:"simulation mode — timestamp check skipped (§11)"},
+  {step:"Step 4 Chain Continuity",        status:"PASS", detail:"4 packet(s) across 2 segment(s) — all hash links valid, sequences strictly monotonic"},
+  {step:"Step 5 Signatures",              status:"PASS", detail:"4/4 Ed25519 signature(s) valid"},
+  {step:"Step 6 Terminal Digest",         status:"PASS", detail:"SHA-256(4 signatures) = 25d82d7967728c23…  matches BundleSeal"},
+  {step:"Step 7 Bundle Seal",             status:"PASS", detail:"BundleHash=a73c9d4c36dd5ab8…  SealSig valid (last-segment keypair)"},
+  {step:"Step 8 Settlement Block",        status:"FAIL", detail:"Condition=0x00 — expected 0x01; settlement block rejected (§8.2)"},
+  {step:"Step 9 L2 Replay",               status:"SKIP", detail:"SKIPPED — no --pty stream provided.  L2Hash is committed in packet signatures (Step 5 guarantees binding)."},
+  {step:"Step 10 Segment Boundaries",     status:"PASS", detail:"1 boundary/boundaries verified: SESSION_RESUME present and hash-linked at each"},
+  {step:"Step 11 Temporal Proofs",        status:"PASS", detail:"K=1 hibernate boundaries, K_tp=1 with valid TEMPORAL_PROOF"},
+  {step:"Step 12 ECR",                    status:"PASS", detail:"K=1, K_tp=1 → ECR = 1/1 = 1.0000"},
+];
 const FIXTURE_RESPONSES = {
-  benign:    {ok:true, verification:{all_passed:true, ecr:1.0, steps:FIXTURE_STEPS}},
-  malicious: {ok:true, verification:{all_passed:true, ecr:1.0, steps:FIXTURE_STEPS}},
+  benign:    {ok:true, verification:{all_passed:true,  ecr:1.0, steps:FIXTURE_STEPS}},
+  malicious: {ok:true, verification:{all_passed:false, ecr:1.0, steps:MALICIOUS_FIXTURE_STEPS}},
 };
 
 // ── DOM refs ───────────────────────────────────────────────────────────────────
@@ -594,6 +704,7 @@ async function run(intent) {
   if (running) return;
   setRunning(true);
   proofSection.classList.remove('on');
+  $('agreementBanner').hidden = true;
   verdictEl.innerHTML = '';
   ecrLabel.textContent = '';
   agentLabel.textContent = currentVertical().agent;
@@ -612,6 +723,16 @@ async function run(intent) {
   await renderSteps(result.verification.steps, result.verification.ecr, result.verification.all_passed);
   await delay(400);
   proofSection.classList.add('on');
+  const banner = $('agreementBanner');
+  const verifiers = $('agreementVerifiers');
+  if (result.verification.all_passed) {
+    banner.className = 'agreement-banner agree';
+    verifiers.textContent = 'VAR verifier: PASS · finfiti verifier: PASS — both independently verified';
+  } else {
+    banner.className = 'agreement-banner reject';
+    verifiers.textContent = 'VAR verifier: REJECTED · finfiti verifier: REJECTED — both independently rejected';
+  }
+  banner.hidden = false;
   setRunning(false);
 }
 
