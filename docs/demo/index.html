@@ -368,7 +368,7 @@ const BUNDLES = {
     tag: 'fixture_14n · clean',
     fields: [
       { key: 'magic',       val: 'APXB',                                  cls: '' },
-      { key: 'version',     val: '2.7.0',                                 cls: '' },
+      { key: 'version',     val: '2.11.1',                                cls: '' },
       { key: 'session_id',  val: '0000000000004000…',                     cls: '' },
       { key: 'nonce',       val: 'b751e786086c2313…',                     cls: '' },
       { key: 'segments',    val: '2',                                      cls: '' },
@@ -382,7 +382,7 @@ const BUNDLES = {
     tag: 'fixture_14n · tampered',
     fields: [
       { key: 'magic',       val: 'APXB',                                  cls: '' },
-      { key: 'version',     val: '2.7.0',                                 cls: '' },
+      { key: 'version',     val: '2.11.1',                                cls: '' },
       { key: 'session_id',  val: '0000000000004000…',                     cls: '' },
       { key: 'nonce',       val: 'b751e786086c2313…',                     cls: '' },
       { key: 'segments',    val: '2',                                      cls: '' },
@@ -396,7 +396,7 @@ const BUNDLES = {
 
 // ── Fixture steps ────────────────────────────────────────────────────────────
 const STEPS_CLEAN = [
-  {step:"Step 1 Bundle Header",           status:"PASS", detail:"magic=APXB  version=2.7.0  MAJOR=2 ≤ 2  session=0000000000004000…"},
+  {step:"Step 1 Bundle Header",           status:"PASS", detail:"magic=APXB  version=2.11.1  MAJOR=2 ≤ 2  session=0000000000004000…"},
   {step:"Step 2 Segment Headers",         status:"SKIP", detail:"simulation mode — COSE skipped\n  segment 0: simulation-mode attestation — COSE skipped (§11)\n  segment 1: simulation-mode attestation — COSE skipped (§11)"},
   {step:"Step 3 Bootstrap Nonce",         status:"PASS", detail:"SHA-256(doc ‖ session_id) = b751e786086c2313…  matches header.nonce"},
   {step:"Step 3.6 Attestation Timestamp", status:"SKIP", detail:"simulation mode — timestamp check skipped (§11)"},
@@ -411,7 +411,7 @@ const STEPS_CLEAN = [
   {step:"Step 12 ECR",                   status:"PASS", detail:"K=1, K_tp=1 → ECR = 1/1 = 1.0000"},
 ];
 const STEPS_TAMPERED = [
-  {step:"Step 1 Bundle Header",           status:"PASS", detail:"magic=APXB  version=2.7.0  MAJOR=2 ≤ 2  session=0000000000004000…"},
+  {step:"Step 1 Bundle Header",           status:"PASS", detail:"magic=APXB  version=2.11.1  MAJOR=2 ≤ 2  session=0000000000004000…"},
   {step:"Step 2 Segment Headers",         status:"SKIP", detail:"simulation mode — COSE skipped\n  segment 0: simulation-mode attestation — COSE skipped (§11)\n  segment 1: simulation-mode attestation — COSE skipped (§11)"},
   {step:"Step 3 Bootstrap Nonce",         status:"PASS", detail:"SHA-256(doc ‖ session_id) = b751e786086c2313…  matches header.nonce"},
   {step:"Step 3.6 Attestation Timestamp", status:"SKIP", detail:"simulation mode — timestamp check skipped (§11)"},
@@ -465,7 +465,7 @@ function renderPending() {
   });
 }
 
-async function renderSteps(steps, ecr, allPassed) {
+async function renderSteps(steps, ecr) {
   const list = $('stepsList');
   const rows = list.querySelectorAll('.step-row');
   for (let i = 0; i < steps.length; i++) {
@@ -486,11 +486,23 @@ async function renderSteps(steps, ecr, allPassed) {
       row.addEventListener('click', () => det.classList.toggle('open'));
     }
   }
+  const nPass = steps.filter(s => s.status === 'PASS').length;
+  const nSkip = steps.filter(s => s.status === 'SKIP').length;
+  const nFail = steps.filter(s => s.status === 'FAIL').length;
+  const verdictClass = nFail > 0 ? 'FAIL' : 'PASS';
+  let verdictLabel, verdictSummary;
+  if (nFail > 0) {
+    verdictLabel   = 'FAILED';
+    verdictSummary = `${nPass} passed · ${nSkip} skipped · ${nFail} failed`;
+  } else {
+    verdictLabel   = `${nPass} passed · ${nSkip} skipped`;
+    verdictSummary = nSkip > 0 ? 'simulation mode' : '';
+  }
   $('ecrBadge').textContent = 'ECR ' + ecr.toFixed(4);
   await delay(200);
   const vrow = document.createElement('div');
-  vrow.className = 'verdict-row ' + (allPassed ? 'PASS' : 'FAIL');
-  vrow.innerHTML = `<span class="verdict-ecr">ECR = ${ecr.toFixed(4)} · ${steps.length} checks</span><span class="verdict-label">${allPassed ? 'ALL PASSED' : 'FAILED'}</span>`;
+  vrow.className = 'verdict-row ' + verdictClass;
+  vrow.innerHTML = `<span class="verdict-ecr">ECR = ${ecr.toFixed(4)}${verdictSummary ? ' · ' + esc(verdictSummary) : ''}</span><span class="verdict-label">${esc(verdictLabel)}</span>`;
   $('verdictArea').appendChild(vrow);
 }
 
@@ -508,12 +520,11 @@ async function run(variant) {
   $('actionNote').textContent = 'Running 12-step APEX verification…';
   renderBundle(variant);
   renderPending();
-  const steps     = variant === 'clean' ? STEPS_CLEAN : STEPS_TAMPERED;
-  const allPassed = variant === 'clean';
+  const steps = variant === 'clean' ? STEPS_CLEAN : STEPS_TAMPERED;
   await delay(300);
-  await renderSteps(steps, 1.0, allPassed);
-  $('actionNote').textContent = allPassed
-    ? 'Verification complete — all checks passed.'
+  await renderSteps(steps, 1.0);
+  $('actionNote').textContent = variant === 'clean'
+    ? 'Verification complete — 10 passed, 3 skipped (simulation mode).'
     : 'Verification complete — Step 8 failed (settlement block rejected).';
   setRunning(false);
 }
