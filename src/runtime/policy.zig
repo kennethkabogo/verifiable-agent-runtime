@@ -115,6 +115,32 @@ pub const PolicyGate = struct {
         return buf;
     }
 
+    /// Writes this session's compliance trace to `VAR_TRACE_DIR/<session_id>.bin`
+    /// for the retrospective SP1 proof pipeline (zk/host/src/prove.rs expects
+    /// exactly this bincode Vec<Packet> format as its --trace input). No-op if
+    /// VAR_TRACE_DIR isn't set, or if no policy is loaded (nothing to prove).
+    ///
+    /// What "session" means here depends on the caller: for the vsock
+    /// runtime (src/main.zig) one process accepts exactly one connection, so
+    /// this is one agent's full task. For the HTTP gateway (src/http_main.zig)
+    /// the gate is process-wide across every connection the gateway ever
+    /// serves — by design, not oversight: HTTP has no per-caller identity
+    /// (one shared VAR_API_TOKEN), so the aggregate this trace proves is
+    /// "this gateway process, across its whole lifetime," not "this caller."
+    pub fn exportTraceToDisk(self: *PolicyGate, allocator: std.mem.Allocator, session_id: [16]u8) !void {
+        const dir = std.posix.getenv("VAR_TRACE_DIR") orelse return;
+        if (self.session == null) return; // unconstrained — nothing to prove
+        const trace = try self.exportTrace(allocator);
+        defer allocator.free(trace);
+        const hex = std.fmt.bytesToHex(session_id, .lower);
+        const path = try std.fmt.allocPrint(allocator, "{s}/{s}.bin", .{ dir, &hex });
+        defer allocator.free(path);
+        const file = try std.fs.cwd().createFile(path, .{});
+        defer file.close();
+        try file.writeAll(trace);
+        std.debug.print("[VAR] session trace written to {s} ({d} bytes)\n", .{ path, trace.len });
+    }
+
     /// True if `packet` is allowed — both as a standalone action and
     /// against every session-level aggregate constraint accumulated so far.
     /// Always true when no policy is loaded.

@@ -248,6 +248,15 @@ pub fn main() !void {
             return error.PolicyLoadFailed;
         };
     }
+    // Registered after `defer policy_gate.deinit()` so it runs first (Zig
+    // defers are LIFO) — fires once serve() returns on graceful shutdown
+    // (SIGTERM/SIGINT), after the worker pool has joined, so there's no
+    // concurrent access left. This is a process-wide trace (every caller
+    // the gateway ever served), not a per-caller one — see exportTraceToDisk's
+    // doc comment in policy.zig for why that's the deliberate scope for HTTP.
+    defer policy_gate.exportTraceToDisk(allocator, protocol.session_id) catch |err| {
+        std.log.err("[VAR-gateway] trace export failed: {}", .{err});
+    };
 
     // 6a. Capture KMS config and warm NSM cache before the sandbox scrubs the
     //     environment and before seccomp blocks openat(257).  sealDek() reads
