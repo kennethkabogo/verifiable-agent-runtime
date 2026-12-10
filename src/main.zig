@@ -17,6 +17,27 @@ fn fmtHex(allocator: std.mem.Allocator, bytes: []const u8) ![]u8 {
     return result;
 }
 
+/// Writes this session's compliance trace to `VAR_TRACE_DIR/<session_id>.bin`
+/// for the retrospective SP1 proof pipeline (zk/host/src/prove.rs expects
+/// exactly this bincode Vec<Packet> format as its --trace input). No-op if
+/// VAR_TRACE_DIR isn't set. One vsock connection is one process is one
+/// session here (main() accepts exactly once), so there's exactly one trace
+/// to write per process lifetime — no per-connection scoping needed.
+fn exportTraceToDisk(allocator: std.mem.Allocator, policy_gate: *PolicyGate, session_id: [16]u8) !void {
+    const dir = std.posix.getenv("VAR_TRACE_DIR") orelse return;
+    if (policy_gate.session == null) return; // unconstrained — nothing to prove
+    const trace = try policy_gate.exportTrace(allocator);
+    defer allocator.free(trace);
+    const sid_hex = try fmtHex(allocator, &session_id);
+    defer allocator.free(sid_hex);
+    const path = try std.fmt.allocPrint(allocator, "{s}/{s}.bin", .{ dir, sid_hex });
+    defer allocator.free(path);
+    const file = try std.fs.cwd().createFile(path, .{});
+    defer file.close();
+    try file.writeAll(trace);
+    std.debug.print("[VAR] session trace written to {s} ({d} bytes)\n", .{ path, trace.len });
+}
+
 /// Line-based agent protocol (all messages newline-terminated):
 ///
 ///   Enclave → Agent   BUNDLE_HEADER:magic=VARB:version=01:session=<hex>:nonce=<hex>:QUOTE:...
@@ -88,6 +109,13 @@ pub fn main() !void {
         policy_gate = try PolicyGate.load(policy_bytes);
         std.debug.print("[VAR] Policy loaded from {s}.\n", .{policy_path});
     }
+    // Registered after `defer policy_gate.deinit()` so it runs first (Zig
+    // defers are LIFO) — the trace must be exported while the session
+    // handle is still alive. protocol.session_id is read when this fires,
+    // not now, so it reflects a RESUME patch (step 4 below) if one happens.
+    defer exportTraceToDisk(allocator, &policy_gate, protocol.session_id) catch |err| {
+        std.debug.print("[VAR] trace export failed: {any}\n", .{err});
+    };
 
     // 3. Listen for one incoming agent connection (vsock on Nitro, TCP in simulation).
     var server = try VsockServer.listen(5005);
