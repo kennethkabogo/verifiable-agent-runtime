@@ -183,10 +183,28 @@ fn cmp_u64(op: &Op, lhs: u64, rhs: u64) -> bool {
     }
 }
 
+/// Constant-time byte-slice equality for fixed-length inputs: no early exit
+/// and no branch whose outcome depends on byte values, so the SP1 guest's
+/// instruction count for an Eq/Neq check depends only on `lhs.len()` (public
+/// via the packet's declared field length), never on the bytes themselves.
+/// `lhs.len() != rhs.len()` still short-circuits — length is already public
+/// in this threat model (see host/tests/cycle_independence.rs, which holds
+/// length fixed and only varies content between runs).
+fn bytes_eq_ct(lhs: &[u8], rhs: &[u8]) -> bool {
+    if lhs.len() != rhs.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (a, b) in lhs.iter().zip(rhs.iter()) {
+        diff |= a ^ b;
+    }
+    diff == 0
+}
+
 fn cmp_bytes(op: &Op, lhs: &[u8], rhs: &[u8]) -> bool {
     match op {
-        Op::Eq  => lhs == rhs,
-        Op::Neq => lhs != rhs,
+        Op::Eq  => bytes_eq_ct(lhs, rhs),
+        Op::Neq => !bytes_eq_ct(lhs, rhs),
         _ => false,
     }
 }
