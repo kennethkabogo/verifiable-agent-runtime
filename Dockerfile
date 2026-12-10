@@ -7,8 +7,15 @@ ARG ZIG_VERSION=0.15.2
 ARG TARGETARCH
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl xz-utils ca-certificates libssl-dev \
+        curl xz-utils ca-certificates libssl-dev gcc \
     && rm -rf /var/lib/apt/lists/*
+
+# Install Rust stable (needed by build.zig to build apex-predicate-ffi).
+# --profile minimal skips docs/clippy/rust-analyzer to keep the layer lean.
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+      | sh -s -- -y --default-toolchain stable --profile minimal \
+    && /root/.cargo/bin/rustup show
+ENV PATH="/root/.cargo/bin:${PATH}"
 
 # Download and install the Zig toolchain for the target architecture.
 RUN case "$TARGETARCH" in \
