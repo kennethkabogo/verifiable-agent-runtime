@@ -354,8 +354,10 @@ fn route(server: *GatewayServer, stream: net.Stream, req: ParsedRequest) !void {
     // GET /health is exempt — the host monitoring timer polls it without a token.
     if (!(get and mem.eql(u8, req.path, "/health"))) {
         if (server.config.api_token) |token| {
-            if (!mem.eql(u8, req.auth_token, token))
+            if (!mem.eql(u8, req.auth_token, token)) {
+                try server.logger.logRejection(.auth_failed, req.path, "invalid or missing api token");
                 return writeError(stream, 401, "Unauthorized");
+            }
         }
     }
 
@@ -399,14 +401,18 @@ fn route(server: *GatewayServer, stream: net.Stream, req: ParsedRequest) !void {
 // ── Handlers ──────────────────────────────────────────────────────────────
 
 fn handleVaultSecret(server: *GatewayServer, stream: net.Stream, req: ParsedRequest) !void {
-    const key = jsonGetString(req.body, "key", server.allocator) orelse
+    const key = jsonGetString(req.body, "key", server.allocator) orelse {
+        try server.logger.logRejection(.malformed_input, "/vault/secret", "missing \"key\" field");
         return writeError(stream, 400, "missing \"key\" field");
+    };
     defer {
         std.crypto.secureZero(u8, key);
         server.allocator.free(key);
     }
-    const value = jsonGetString(req.body, "value", server.allocator) orelse
+    const value = jsonGetString(req.body, "value", server.allocator) orelse {
+        try server.logger.logRejection(.malformed_input, "/vault/secret", "missing \"value\" field");
         return writeError(stream, 400, "missing \"value\" field");
+    };
     defer {
         std.crypto.secureZero(u8, value);
         server.allocator.free(value);
@@ -417,8 +423,10 @@ fn handleVaultSecret(server: *GatewayServer, stream: net.Stream, req: ParsedRequ
 }
 
 fn handleLog(server: *GatewayServer, stream: net.Stream, req: ParsedRequest) !void {
-    const msg = jsonGetString(req.body, "msg", server.allocator) orelse
+    const msg = jsonGetString(req.body, "msg", server.allocator) orelse {
+        try server.logger.logRejection(.malformed_input, "/log", "missing \"msg\" field");
         return writeError(stream, 400, "missing \"msg\" field");
+    };
     defer server.allocator.free(msg);
 
     // Optional action_id links this log entry to an escrow event so the
@@ -450,19 +458,30 @@ fn handleCompute(server: *GatewayServer, stream: net.Stream, req: ParsedRequest)
         server.allocator,
         req.body,
         .{},
-    ) catch return writeError(stream, 400, "invalid JSON");
+    ) catch {
+        try server.logger.logRejection(.malformed_input, "/compute", "invalid JSON");
+        return writeError(stream, 400, "invalid JSON");
+    };
     defer parsed.deinit();
 
     const obj = switch (parsed.value) {
         .object => |o| o,
-        else => return writeError(stream, 400, "request body must be a JSON object"),
+        else => {
+            try server.logger.logRejection(.malformed_input, "/compute", "request body must be a JSON object");
+            return writeError(stream, 400, "request body must be a JSON object");
+        },
     };
 
-    const fn_val = obj.get("fn") orelse
+    const fn_val = obj.get("fn") orelse {
+        try server.logger.logRejection(.malformed_input, "/compute", "missing \"fn\" field");
         return writeError(stream, 400, "missing \"fn\" field");
+    };
     const fn_name = switch (fn_val) {
         .string => |s| s,
-        else => return writeError(stream, 400, "\"fn\" must be a string"),
+        else => {
+            try server.logger.logRejection(.malformed_input, "/compute", "\"fn\" must be a string");
+            return writeError(stream, 400, "\"fn\" must be a string");
+        },
     };
 
     // Canonicalise inputs so the hash is whitespace-independent.
@@ -473,7 +492,12 @@ fn handleCompute(server: *GatewayServer, stream: net.Stream, req: ParsedRequest)
         try server.allocator.dupe(u8, "null");
     defer server.allocator.free(inputs_json);
 
-    const result = try compute.run(server.allocator, fn_name, inputs_json);
+    const result = compute.run(server.allocator, fn_name, inputs_json) catch |err| {
+        const reason = try std.fmt.allocPrint(server.allocator, "compute.run failed: {s}", .{@errorName(err)});
+        defer server.allocator.free(reason);
+        try server.logger.logRejection(.internal_error, fn_name, reason);
+        return writeError(stream, 500, "compute failed");
+    };
     defer result.deinit(server.allocator);
 
     const ih = try fmtHex(server.allocator, &result.inputs_hash);
@@ -508,19 +532,33 @@ fn handleExec(server: *GatewayServer, stream: net.Stream, req: ParsedRequest) !v
         server.allocator,
         req.body,
         .{},
-    ) catch return writeError(stream, 400, "invalid JSON");
+    ) catch {
+        try server.logger.logRejection(.malformed_input, "/exec", "invalid JSON");
+        return writeError(stream, 400, "invalid JSON");
+    };
     defer parsed.deinit();
 
     const cmd_val = switch (parsed.value) {
-        .object => |obj| obj.get("cmd") orelse return writeError(stream, 400, "missing \"cmd\" field"),
-        else => return writeError(stream, 400, "request body must be a JSON object"),
+        .object => |obj| obj.get("cmd") orelse {
+            try server.logger.logRejection(.malformed_input, "/exec", "missing \"cmd\" field");
+            return writeError(stream, 400, "missing \"cmd\" field");
+        },
+        else => {
+            try server.logger.logRejection(.malformed_input, "/exec", "request body must be a JSON object");
+            return writeError(stream, 400, "request body must be a JSON object");
+        },
     };
     const cmd_arr = switch (cmd_val) {
         .array => |arr| arr,
-        else => return writeError(stream, 400, "\"cmd\" must be a JSON array"),
+        else => {
+            try server.logger.logRejection(.malformed_input, "/exec", "\"cmd\" must be a JSON array");
+            return writeError(stream, 400, "\"cmd\" must be a JSON array");
+        },
     };
-    if (cmd_arr.items.len == 0)
+    if (cmd_arr.items.len == 0) {
+        try server.logger.logRejection(.malformed_input, "/exec", "\"cmd\" must not be empty");
         return writeError(stream, 400, "\"cmd\" must not be empty");
+    }
 
     // Build a [][]const u8 argv from the parsed array.
     var argv = try server.allocator.alloc([]const u8, cmd_arr.items.len);
@@ -528,19 +566,30 @@ fn handleExec(server: *GatewayServer, stream: net.Stream, req: ParsedRequest) !v
     for (cmd_arr.items, 0..) |item, i| {
         argv[i] = switch (item) {
             .string => |s| s,
-            else => return writeError(stream, 400, "\"cmd\" items must be strings"),
+            else => {
+                try server.logger.logRejection(.malformed_input, "/exec", "\"cmd\" items must be strings");
+                return writeError(stream, 400, "\"cmd\" items must be strings");
+            },
         };
     }
+    const cmd_str = try mem.join(server.allocator, " ", argv);
+    defer server.allocator.free(cmd_str);
 
     // Run the command in the pre-forked exec-worker (outside the seccomp sandbox),
     // then fold stdout into the L1 chain and record exec metadata in the logger.
     const result = server.exec_worker.run(server.allocator, argv) catch |err| {
         std.log.err("[VAR-gateway] exec failed: {}", .{err});
+        const reason = try std.fmt.allocPrint(server.allocator, "exec failed: {s}", .{@errorName(err)});
+        defer server.allocator.free(reason);
+        try server.logger.logRejection(.internal_error, cmd_str, reason);
         return writeError(stream, 500, "exec failed");
     };
     defer result.deinit(server.allocator);
     server.logger.logExecResult(argv, &result) catch |err| {
         std.log.err("[VAR-gateway] logExecResult failed: {}", .{err});
+        const reason = try std.fmt.allocPrint(server.allocator, "logExecResult failed: {s}", .{@errorName(err)});
+        defer server.allocator.free(reason);
+        try server.logger.logRejection(.internal_error, cmd_str, reason);
         return writeError(stream, 500, "exec log failed");
     };
 

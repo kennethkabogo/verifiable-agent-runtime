@@ -190,12 +190,16 @@ pub fn main() !void {
                 if (arg.len > 0) try argv_list.append(allocator, arg);
             }
             if (argv_list.items.len == 0) {
+                try logger.logRejection(.malformed_input, cmd_line, "empty command");
                 _ = try conn.send("EXEC_ERROR:empty_command\n");
                 continue;
             }
 
             const result = logger.runAndLog(argv_list.items) catch |err| {
                 std.debug.print("[VAR] EXEC failed: {any}\n", .{err});
+                const reason = try std.fmt.allocPrint(allocator, "spawn failed: {s}", .{@errorName(err)});
+                defer allocator.free(reason);
+                try logger.logRejection(.internal_error, cmd_line, reason);
                 _ = try conn.send("EXEC_ERROR:spawn_failed\n");
                 continue;
             };
@@ -250,6 +254,7 @@ pub fn main() !void {
             std.debug.print("[VAR] State sealed and sent ({d} bytes). Hibernating.\n", .{blob.len});
             break;
         } else {
+            try logger.logRejection(.malformed_input, line, "unrecognized message");
             std.debug.print("[VAR] Unknown message (ignored): {s}\n", .{line});
         }
     }

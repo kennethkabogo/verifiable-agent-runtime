@@ -63,6 +63,41 @@ pub const ExecRecord = struct {
     }
 };
 
+/// Reason category for a RejectionRecord.  Deliberately small today —
+/// extended with `policy_denied` once a real-time predicate gate exists.
+pub const RejectionKind = enum(u8) {
+    auth_failed = 0,
+    malformed_input = 1,
+    /// Action passed validation but failed before completing (spawn failure,
+    /// compute.run error, a log append that itself failed) — distinct from
+    /// malformed_input because the caller's request was well-formed.
+    internal_error = 2,
+};
+
+/// Structured record of an action that was attempted but never executed.
+/// Exists because every current handler (compute/exec/log, HTTP and vsock)
+/// returns an error to the caller on rejection without writing anything to
+/// the evidence chain — a verifier replaying the bundle cannot distinguish
+/// "nothing was attempted" from "something was attempted and blocked".
+/// logRejection() closes that gap by folding a domain-separated commitment
+/// into the L1 chain and keeping a full record, so the two can never drift
+/// apart (same atomicity argument as runAndLog's exec-record append).
+pub const RejectionRecord = struct {
+    kind: RejectionKind,
+    /// What was being attempted: fn_name, joined argv, or the raw /log body.
+    /// Owned by the SecureLogger allocator; freed on deinit.
+    target: []u8,
+    /// Human-readable detail (e.g. "missing fn", "unauthorized").
+    reason: []u8,
+    /// Value of SecureLogger.sequence at the time logRejection was called.
+    seq: u64,
+
+    pub fn deinit(self: RejectionRecord, allocator: std.mem.Allocator) void {
+        allocator.free(self.target);
+        allocator.free(self.reason);
+    }
+};
+
 /// SecureLogger handles the PTY master logic and provides a verifiable hash chain
 /// of both the terminal stream and the reconstructed terminal state.
 pub const SecureLogger = struct {
@@ -117,6 +152,10 @@ pub const SecureLogger = struct {
     /// Used to serve GET /evidence?from=&to= range queries without
     /// replaying the full bundle.
     evidence_log: std.ArrayListUnmanaged(EvidenceRecord) = .{},
+    /// Ordered log of every rejected action this session (auth failures,
+    /// malformed input, and — once step 3 of the enforcement plan lands —
+    /// policy denials). Same no-removal invariant as `executions`.
+    rejections: std.ArrayListUnmanaged(RejectionRecord) = .{},
     /// Signaled (broadcast) after each successful evidence emission.
     /// GET /evidence/stream clients wait on this to receive live packets.
     stream_cond: std.Thread.Condition = .{},
@@ -153,6 +192,8 @@ pub const SecureLogger = struct {
         self.pending_skill_ids.deinit(self.allocator);
         for (self.evidence_log.items) |rec| rec.deinit(self.allocator);
         self.evidence_log.deinit(self.allocator);
+        for (self.rejections.items) |rec| rec.deinit(self.allocator);
+        self.rejections.deinit(self.allocator);
     }
 
     /// Records a skill ID for inclusion in the next evidence packet.
@@ -273,6 +314,83 @@ pub const SecureLogger = struct {
             .stderr_hash = stderr_hash,
             .exit_code  = result.exit_code,
             .seq        = self.sequence,
+        });
+    }
+
+    /// Canonical, length-prefixed encoding of a rejection folded into the L1
+    /// chain. Must be unambiguous regardless of target/reason content — a
+    /// naive "kind:target:reason" join would let a colon inside target or
+    /// reason change the parse (the same canonical-serialization hazard
+    /// documented in docs/draft-swap-p-attack.md). Layout:
+    ///   "RJCT" (4) ‖ kind (1) ‖ u32-LE target.len ‖ target
+    ///   ‖ u32-LE reason.len ‖ reason ‖ u64-LE seq
+    fn buildRejectionFold(
+        allocator: std.mem.Allocator,
+        kind: RejectionKind,
+        target: []const u8,
+        reason: []const u8,
+        seq: u64,
+    ) ![]u8 {
+        const buf = try allocator.alloc(u8, 4 + 1 + 4 + target.len + 4 + reason.len + 8);
+        errdefer allocator.free(buf);
+        var pos: usize = 0;
+        @memcpy(buf[pos..][0..4], "RJCT");
+        pos += 4;
+        buf[pos] = @intFromEnum(kind);
+        pos += 1;
+        std.mem.writeInt(u32, buf[pos..][0..4], @intCast(target.len), .little);
+        pos += 4;
+        @memcpy(buf[pos..][0..target.len], target);
+        pos += target.len;
+        std.mem.writeInt(u32, buf[pos..][0..4], @intCast(reason.len), .little);
+        pos += 4;
+        @memcpy(buf[pos..][0..reason.len], reason);
+        pos += reason.len;
+        std.mem.writeInt(u64, buf[pos..][0..8], seq, .little);
+        pos += 8;
+        std.debug.assert(pos == buf.len);
+        return buf;
+    }
+
+    /// Folds a rejected action into the L1 chain and records it, so a
+    /// blocked attempt is just as visible to a verifier as an executed one.
+    /// Does NOT touch the VT parser (self.vt.processInput) — a rejection is
+    /// not terminal output, it's a chain-level annotation, not a stream byte.
+    ///
+    /// Call this at the point a handler decides to reject, before the error
+    /// response is sent to the caller — not instead of that response, in
+    /// addition to it. The two are independent: the caller still gets its
+    /// 400/401/500; the chain gets a durable, tamper-evident record of why.
+    pub fn logRejection(
+        self: *SecureLogger,
+        kind: RejectionKind,
+        target: []const u8,
+        reason: []const u8,
+    ) !void {
+        const target_owned = try self.allocator.dupe(u8, target);
+        errdefer self.allocator.free(target_owned);
+        const reason_owned = try self.allocator.dupe(u8, reason);
+        errdefer self.allocator.free(reason_owned);
+
+        self.mutex.lock();
+        defer self.mutex.unlock();
+
+        // Single lock acquisition: fold the commitment into the L1 chain AND
+        // append the rejection record atomically, so the two are always
+        // visible together (same reasoning as runAndLog above).
+        const folded = try buildRejectionFold(self.allocator, kind, target, reason, self.sequence);
+        defer self.allocator.free(folded);
+
+        var hasher = Sha256.init(.{});
+        hasher.update(&self.stream_hash);
+        hasher.update(folded);
+        hasher.final(&self.stream_hash);
+
+        try self.rejections.append(self.allocator, RejectionRecord{
+            .kind = kind,
+            .target = target_owned,
+            .reason = reason_owned,
+            .seq = self.sequence,
         });
     }
 
