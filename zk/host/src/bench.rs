@@ -6,9 +6,7 @@ use sha2::{Digest, Sha256};
 use sp1_sdk::{Elf, ProveRequest, Prover, ProverClient, ProvingKey, SP1Stdin};
 use std::time::Instant;
 
-const ELF: &[u8] = include_bytes!(
-    "../../target/elf-compilation/riscv64im-succinct-zkvm-elf/release/apex-predicate-program"
-);
+const ELF: &[u8] = include_bytes!("../../fixtures/apex-predicate-program.elf");
 
 fn make_predicate() -> Predicate {
     Predicate::And(vec![

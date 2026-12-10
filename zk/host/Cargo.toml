@@ -11,6 +11,9 @@ bincode = "1"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
+[dev-dependencies]
+proptest = "1"
+
 [[bin]]
 name = "bench"
 path = "src/bench.rs"
@@ -18,3 +21,7 @@ path = "src/bench.rs"
 [[bin]]
 name = "cycles"
 path = "src/cycles.rs"
+
+[[bin]]
+name = "bench-suite"
+path = "src/bench_suite.rs"
