@@ -7,7 +7,7 @@ ARG ZIG_VERSION=0.15.2
 ARG TARGETARCH
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl xz-utils ca-certificates libssl-dev gcc \
+        curl xz-utils ca-certificates libssl-dev build-essential \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Rust stable (needed by build.zig to build apex-predicate-ffi).
@@ -16,6 +16,10 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
       | sh -s -- -y --default-toolchain stable --profile minimal \
     && /root/.cargo/bin/rustup show
 ENV PATH="/root/.cargo/bin:${PATH}"
+# rust-lld does not search Debian's multiarch paths (/usr/lib/*-linux-gnu/).
+# Pointing cargo at gcc means it uses the system linker, which does.
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=gcc \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=gcc
 
 # Download and install the Zig toolchain for the target architecture.
 RUN case "$TARGETARCH" in \
