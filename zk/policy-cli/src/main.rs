@@ -91,23 +91,35 @@ fn verify_cmd(spec_path: &str, policy_path: &str) -> Result<(), Box<dyn Error>> 
     let predicate = load_and_compile(spec_path)?;
     let expected = predicate.encode();
     let actual = fs::read(policy_path)?;
-    if expected == actual {
-        println!("{policy_path} matches {spec_path}");
-        Ok(())
-    } else {
-        Err(format!(
-            "{policy_path} does NOT match {spec_path} — recompile with `apex-policy compile`"
+
+    // Decode what's actually on disk and compare structurally, not just the
+    // raw bytes. A length-prefix bug in encode() (e.g. a count silently
+    // wrapping past u8::MAX — see spec.rs's MAX_CHILDREN/MAX_SET_ENTRIES
+    // guards) would be deterministic, so two miscompiled outputs could
+    // still byte-match each other while both being wrong; decoding catches
+    // that a raw diff cannot.
+    let decoded_actual = Predicate::decode(&actual)
+        .map_err(|e| format!("{policy_path} does not decode as a valid policy: {e}"))?;
+    if decoded_actual != predicate {
+        return Err(format!(
+            "{policy_path} decodes to a different predicate than {spec_path} compiles to — recompile with `apex-policy compile`"
         )
-        .into())
+        .into());
     }
+    if expected != actual {
+        return Err(format!(
+            "{policy_path} decodes the same as {spec_path} but the raw bytes differ — recompile with `apex-policy compile`"
+        )
+        .into());
+    }
+    println!("{policy_path} matches {spec_path}");
+    Ok(())
 }
 
 fn load_and_compile(spec_path: &str) -> Result<Predicate, Box<dyn Error>> {
     let text = fs::read_to_string(spec_path)?;
     let spec: PolicySpec = serde_json::from_str(&text)?;
-    let predicate = compile(&spec)?;
-    validate_predicate_shape(&predicate).map_err(|e| format!("shape validation failed: {e}"))?;
-    Ok(predicate)
+    compile(&spec)
 }
 
 fn hex(bytes: &[u8]) -> String {

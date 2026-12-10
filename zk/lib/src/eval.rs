@@ -108,6 +108,19 @@ pub fn validate_predicate_shape(p: &Predicate) -> Result<(), &'static str> {
         Predicate::And(children) => {
             for c in children { validate_predicate_shape(c)?; }
         }
+        // A filter is evaluated per-packet via evaluate(), where a SessionSum/
+        // SessionCount node unconditionally returns `true` (it has no per-packet
+        // meaning). A filter containing a nested aggregate would therefore
+        // silently match every packet instead of restricting anything — the same
+        // class of silent-bypass bug as the Or/Not cases above, just reachable
+        // through a path that was never visited here before.
+        Predicate::SessionSum { filter: Some(f), .. }
+        | Predicate::SessionCount { filter: Some(f), .. } => {
+            if has_session_aggregate(f) {
+                return Err("a session_sum/session_count filter may not contain a nested session-aggregate");
+            }
+            validate_predicate_shape(f)?;
+        }
         _ => {}
     }
     Ok(())
@@ -600,6 +613,64 @@ mod tests {
                 value: Value::Scalar(ScalarValue::U64(0)),
             },
         ]);
+        assert!(validate_predicate_shape(&p).is_ok());
+    }
+
+    #[test]
+    fn session_sum_filter_with_nested_aggregate_is_rejected() {
+        // filter = SessionCount(...) — evaluate() returns `true` unconditionally
+        // for an aggregate node, so this filter would silently match every
+        // packet instead of restricting the sum to any subset.
+        let p = Predicate::SessionSum {
+            field: FieldId::Amount,
+            filter: Some(Box::new(Predicate::SessionCount {
+                filter: None,
+                op: Op::Lt,
+                threshold: 5,
+            })),
+            op: Op::Lt,
+            threshold: 10_000,
+        };
+        assert!(validate_predicate_shape(&p).is_err());
+    }
+
+    #[test]
+    fn session_count_filter_with_mixed_or_is_rejected() {
+        // filter = Or(Leaf, SessionSum) — already invalid on its own; must be
+        // caught by the recursive validate_predicate_shape(f) call, not just
+        // the direct has_session_aggregate(f) check.
+        let p = Predicate::SessionCount {
+            filter: Some(Box::new(Predicate::Or(vec![
+                Predicate::Leaf {
+                    field: FieldId::Amount,
+                    op: Op::Lte,
+                    value: Value::Scalar(ScalarValue::U64(1_000)),
+                },
+                Predicate::SessionSum {
+                    field: FieldId::Amount,
+                    filter: None,
+                    op: Op::Lt,
+                    threshold: 5_000,
+                },
+            ]))),
+            op: Op::Lt,
+            threshold: 10,
+        };
+        assert!(validate_predicate_shape(&p).is_err());
+    }
+
+    #[test]
+    fn session_sum_filter_pure_per_packet_is_allowed() {
+        let p = Predicate::SessionSum {
+            field: FieldId::Amount,
+            filter: Some(Box::new(Predicate::Leaf {
+                field: FieldId::PacketType,
+                op: Op::Eq,
+                value: Value::Scalar(ScalarValue::U8(0x05)),
+            })),
+            op: Op::Lt,
+            threshold: 10_000,
+        };
         assert!(validate_predicate_shape(&p).is_ok());
     }
 
