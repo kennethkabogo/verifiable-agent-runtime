@@ -1,0 +1,6 @@
+{
+  "and": [
+    { "leaf": { "field": "amount", "op": "lte", "value": 1000000 } },
+    { "leaf": { "field": "function_name", "op": "neq", "value": "withdraw" } }
+  ]
+}

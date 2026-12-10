@@ -1,3 +1,3 @@
 [workspace]
-members = ["lib", "program", "host"]
+members = ["lib", "program", "host", "policy-cli"]
 resolver = "2"
