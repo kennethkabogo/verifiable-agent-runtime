@@ -240,10 +240,15 @@ pub unsafe extern "C" fn apex_session_trace_len(session: *const Session) -> i64 
         return -1;
     }
     let packets = &(*session).packets;
-    match bincode::serialize(packets) {
-        Ok(bytes) => bytes.len() as i64,
-        Err(e) => {
+    let result = panic::catch_unwind(panic::AssertUnwindSafe(|| bincode::serialize(packets)));
+    match result {
+        Ok(Ok(bytes)) => bytes.len() as i64,
+        Ok(Err(e)) => {
             set_last_error(format!("apex_session_trace_len: serialize failed: {e}"));
+            -1
+        }
+        Err(_) => {
+            set_last_error("apex_session_trace_len: serializer panicked (fail closed)");
             -1
         }
     }
@@ -267,10 +272,15 @@ pub unsafe extern "C" fn apex_session_export_trace(
         return -1;
     }
     let packets = &(*session).packets;
-    let bytes = match bincode::serialize(packets) {
-        Ok(b) => b,
-        Err(e) => {
+    let result = panic::catch_unwind(panic::AssertUnwindSafe(|| bincode::serialize(packets)));
+    let bytes = match result {
+        Ok(Ok(b)) => b,
+        Ok(Err(e)) => {
             set_last_error(format!("apex_session_export_trace: serialize failed: {e}"));
+            return -1;
+        }
+        Err(_) => {
+            set_last_error("apex_session_export_trace: serializer panicked (fail closed)");
             return -1;
         }
     };
