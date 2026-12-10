@@ -4,6 +4,7 @@ const SecureLogger = @import("runtime/shell.zig").SecureLogger;
 const ProtocolHandler = @import("runtime/protocol.zig").ProtocolHandler;
 const VsockServer = @import("runtime/vsock.zig").VsockServer;
 const sealed_state = @import("runtime/sealed_state.zig");
+const PolicyGate = @import("runtime/policy.zig").PolicyGate;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 
 fn fmtHex(allocator: std.mem.Allocator, bytes: []const u8) ![]u8 {
@@ -69,6 +70,24 @@ pub fn main() !void {
     //    bundle header always use the identical value.
     var logger = try SecureLogger.init(allocator, protocol.bootstrap_nonce, protocol.session_id, protocol.keypair);
     defer logger.deinit();
+
+    // 2b. Load the real-time compliance gate for EXEC: if VAR_POLICY_PATH is
+    //     set. Unconstrained (always allow) otherwise — see policy.zig.
+    //     A policy file that fails to load aborts startup (fail closed)
+    //     rather than silently running unconstrained.
+    var policy_gate: PolicyGate = .{};
+    defer policy_gate.deinit();
+    if (std.posix.getenv("VAR_POLICY_PATH")) |policy_path| {
+        const policy_file = try std.fs.openFileAbsolute(policy_path, .{});
+        defer policy_file.close();
+        const policy_bytes = try policy_file.readToEndAlloc(allocator, 1 << 20);
+        defer {
+            std.crypto.secureZero(u8, policy_bytes);
+            allocator.free(policy_bytes);
+        }
+        policy_gate = try PolicyGate.load(policy_bytes);
+        std.debug.print("[VAR] Policy loaded from {s}.\n", .{policy_path});
+    }
 
     // 3. Listen for one incoming agent connection (vsock on Nitro, TCP in simulation).
     var server = try VsockServer.listen(5005);
@@ -192,6 +211,12 @@ pub fn main() !void {
             if (argv_list.items.len == 0) {
                 try logger.logRejection(.malformed_input, cmd_line, "empty command");
                 _ = try conn.send("EXEC_ERROR:empty_command\n");
+                continue;
+            }
+
+            if (!policy_gate.check(.{ .packet_type = .vsock_exec, .function_name = cmd_line })) {
+                try logger.logRejection(.policy_denied, cmd_line, "denied by compliance policy");
+                _ = try conn.send("EXEC_ERROR:policy_denied\n");
                 continue;
             }
 

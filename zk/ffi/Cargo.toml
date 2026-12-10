@@ -1,0 +1,14 @@
+[package]
+name = "apex-predicate-ffi"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "apex_predicate_ffi"
+# cdylib for the real-time gate (VAR links this at build time);
+# staticlib kept too since the gateway's enclave build may prefer static
+# linking over shipping a second .so into the EIF.
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+apex-predicate-lib = { path = "../lib" }

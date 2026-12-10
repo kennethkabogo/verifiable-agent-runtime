@@ -21,6 +21,7 @@ const sealed_state = @import("runtime/sealed_state.zig");
 const sandbox = @import("runtime/sandbox.zig");
 const VsockHandler = @import("runtime/vsock.zig").VsockHandler;
 const ExecWorker = @import("runtime/exec_worker.zig").ExecWorker;
+const PolicyGate = @import("runtime/policy.zig").PolicyGate;
 
 /// Fetch the sealed resume state blob from the KMS proxy at startup.
 ///
@@ -214,6 +215,11 @@ pub fn main() !void {
     //     Zero-filled (0x00×32) when no policy path is set — unconstrained session.
     const Sha256 = std.crypto.hash.sha2.Sha256;
     var policy_hash: [32]u8 = [_]u8{0} ** 32;
+    // Real-time gate loaded from the same bytes the hash above commits to.
+    // Unconstrained (always allow) until the if-block below replaces it —
+    // i.e. whenever VAR_POLICY_PATH is unset, preserving pre-gate behaviour.
+    var policy_gate: PolicyGate = .{};
+    defer policy_gate.deinit();
     if (std.posix.getenv("VAR_POLICY_PATH")) |policy_path| {
         const policy_file = std.fs.openFileAbsolute(policy_path, .{}) catch |err| {
             std.log.err("[VAR-gateway] VAR_POLICY_PATH={s}: open failed: {}", .{ policy_path, err });
@@ -231,6 +237,16 @@ pub fn main() !void {
         Sha256.hash(policy_bytes, &policy_hash, .{});
         const hash_hex = std.fmt.bytesToHex(policy_hash, .lower);
         std.log.info("[VAR-gateway] Policy bound: sha256={s}", .{hash_hex});
+
+        // Decode + shape-validate now, while policy_bytes is still live —
+        // the gate owns its own decoded copy, so the defer above zeroing
+        // policy_bytes afterward cannot affect it. A policy file that fails
+        // to load aborts startup (fail closed) rather than silently running
+        // unconstrained.
+        policy_gate = PolicyGate.load(policy_bytes) catch |err| {
+            std.log.err("[VAR-gateway] VAR_POLICY_PATH={s}: policy load failed: {}", .{ policy_path, err });
+            return error.PolicyLoadFailed;
+        };
     }
 
     // 6a. Capture KMS config and warm NSM cache before the sandbox scrubs the
@@ -266,5 +282,9 @@ pub fn main() !void {
     // Commit the policy hash so every sealBundle() call includes it.
     // policy_hash is zero-filled when no VAR_POLICY_PATH was set.
     gw.logger.setPolicyHash(policy_hash);
+    // Copies the two handle pointers (and an unused, unlocked mutex) into
+    // gw — policy_gate above remains the sole owner for the deinit() defer;
+    // gw.policy_gate is never freed independently.
+    gw.policy_gate = policy_gate;
     try gw.serve();
 }

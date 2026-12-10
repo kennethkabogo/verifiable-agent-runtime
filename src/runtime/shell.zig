@@ -63,8 +63,7 @@ pub const ExecRecord = struct {
     }
 };
 
-/// Reason category for a RejectionRecord.  Deliberately small today —
-/// extended with `policy_denied` once a real-time predicate gate exists.
+/// Reason category for a RejectionRecord.
 pub const RejectionKind = enum(u8) {
     auth_failed = 0,
     malformed_input = 1,
@@ -72,6 +71,9 @@ pub const RejectionKind = enum(u8) {
     /// compute.run error, a log append that itself failed) — distinct from
     /// malformed_input because the caller's request was well-formed.
     internal_error = 2,
+    /// Well-formed, authenticated action that the real-time predicate gate
+    /// (src/runtime/policy.zig, backed by zk/ffi) refused to execute.
+    policy_denied = 3,
 };
 
 /// Structured record of an action that was attempted but never executed.

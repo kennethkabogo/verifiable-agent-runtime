@@ -37,6 +37,7 @@ const AttestationQuote = @import("attestation.zig").AttestationQuote;
 const sealed_state = @import("sealed_state.zig");
 const compute = @import("compute.zig");
 const ExecWorker = @import("exec_worker.zig").ExecWorker;
+const PolicyGate = @import("policy.zig").PolicyGate;
 
 // ── Shutdown flag (set by signal handler in http_main.zig) ─────────────────
 
@@ -88,6 +89,9 @@ pub const GatewayServer = struct {
     /// Forked before sandbox.hardenProcess() so it runs outside the seccomp-BPF
     /// allowlist; the gateway communicates with it over a length-prefixed pipe pair.
     exec_worker: ExecWorker,
+    /// Real-time compliance gate for /compute and /exec. Unconstrained
+    /// (always allow) when no VAR_POLICY_PATH was set — see policy.zig.
+    policy_gate: PolicyGate = .{},
 
     pub fn init(
         allocator: Allocator,
@@ -492,6 +496,15 @@ fn handleCompute(server: *GatewayServer, stream: net.Stream, req: ParsedRequest)
         try server.allocator.dupe(u8, "null");
     defer server.allocator.free(inputs_json);
 
+    if (!server.policy_gate.check(.{
+        .packet_type = .http_compute,
+        .function_name = fn_name,
+        .endpoint = "/compute",
+    })) {
+        try server.logger.logRejection(.policy_denied, fn_name, "denied by compliance policy");
+        return writeError(stream, 403, "denied by compliance policy");
+    }
+
     const result = compute.run(server.allocator, fn_name, inputs_json) catch |err| {
         const reason = try std.fmt.allocPrint(server.allocator, "compute.run failed: {s}", .{@errorName(err)});
         defer server.allocator.free(reason);
@@ -574,6 +587,15 @@ fn handleExec(server: *GatewayServer, stream: net.Stream, req: ParsedRequest) !v
     }
     const cmd_str = try mem.join(server.allocator, " ", argv);
     defer server.allocator.free(cmd_str);
+
+    if (!server.policy_gate.check(.{
+        .packet_type = .http_exec,
+        .function_name = cmd_str,
+        .endpoint = "/exec",
+    })) {
+        try server.logger.logRejection(.policy_denied, cmd_str, "denied by compliance policy");
+        return writeError(stream, 403, "denied by compliance policy");
+    }
 
     // Run the command in the pre-forked exec-worker (outside the seccomp sandbox),
     // then fold stdout into the L1 chain and record exec metadata in the logger.

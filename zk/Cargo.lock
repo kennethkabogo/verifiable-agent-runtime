@@ -140,6 +140,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "apex-predicate-ffi"
+version = "0.1.0"
+dependencies = [
+ "apex-predicate-lib",
+]
+
+[[package]]
 name = "apex-predicate-host"
 version = "0.1.0"
 dependencies = [

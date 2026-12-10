@@ -50,6 +50,23 @@ jobs:
           key: zig-pkgs-${{ hashFiles('build.zig.zon') }}
           restore-keys: zig-pkgs-
 
+      # build.zig now shells out to `cargo build -p apex-predicate-ffi`
+      # (zk/ffi) to produce the static library the real-time policy gate
+      # (src/runtime/policy.zig) links against — zig build no longer builds
+      # without a Rust toolchain on PATH.
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            zk/target
+          key: zk-rust-${{ hashFiles('zk/Cargo.lock') }}
+          restore-keys: zk-rust-
+
       - name: Build
         run: zig build
 
@@ -89,3 +106,31 @@ jobs:
 
       - name: Test
         run: pytest src/agent/tests/ tests/ -v
+
+  # ── ZK cycle regression ────────────────────────────────────────────────────
+  zk-cycles:
+    name: ZK cycle regression
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            zk/target
+          key: zk-rust-${{ hashFiles('zk/Cargo.lock') }}
+          restore-keys: zk-rust-
+
+      - name: Build bench-suite
+        working-directory: zk
+        run: cargo build --bin bench-suite --release
+
+      - name: Run cycle check
+        working-directory: zk
+        run: cargo run --bin bench-suite --release 2>&1 | python3 ../fixtures/check_cycles.py

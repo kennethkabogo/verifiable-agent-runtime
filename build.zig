@@ -20,6 +20,39 @@ pub fn build(b: *std.Build) void {
     const options = b.addOptions();
     options.addOption(bool, "with_ghostty", with_ghostty);
 
+    // Real-time compliance gate (src/runtime/policy.zig) is backed by the
+    // Rust predicate-evaluation crate, built as a static library here so the
+    // final VAR/VAR-gateway binaries stay self-contained (Dockerfile.nitro
+    // just copies zig-out/bin/* — no separate .so to ship into the enclave
+    // image). Requires `cargo` on PATH; always built, since the gate itself
+    // is not optional — an unconfigured VAR_POLICY_PATH simply runs
+    // unconstrained at runtime (see policy.zig), so there is no "disabled"
+    // build variant to offer here.
+    const cargo_build_ffi = b.addSystemCommand(&.{
+        "cargo", "build", "--release", "-p", "apex-predicate-ffi",
+    });
+    cargo_build_ffi.setName("cargo build apex-predicate-ffi (zk/ffi)");
+    cargo_build_ffi.setCwd(b.path("zk"));
+    const apex_ffi_lib = b.path("zk/target/release/libapex_predicate_ffi.a");
+
+    // Links the Rust static library (and the system libs it needs) into a
+    // Zig compile step, and orders the cargo build before it.
+    const linkPolicyGate = struct {
+        fn apply(step: *std.Build.Step.Compile, tgt: std.Build.ResolvedTarget, lib_path: std.Build.LazyPath, cargo_step: *std.Build.Step) void {
+            step.step.dependOn(cargo_step);
+            step.addObjectFile(lib_path);
+            if (tgt.result.os.tag == .linux) {
+                // Rust's std runtime needs these on glibc/musl Linux; macOS
+                // needs nothing beyond libSystem, which linkLibC already
+                // provides (confirmed by linking the same archive directly
+                // with `cc` during development of zk/ffi).
+                step.linkSystemLibrary("pthread");
+                step.linkSystemLibrary("dl");
+                step.linkSystemLibrary("m");
+            }
+        }
+    }.apply;
+
     // This creates a module, which represents a collection of source files alongside
     // some compilation options, such as optimization mode and linked system libraries.
     // Zig modules are the preferred way of making Zig code available to consumers.
@@ -76,6 +109,7 @@ pub fn build(b: *std.Build) void {
     // libC is required as a transitive dependency of libcrypto.
     exe.linkSystemLibrary("crypto");
     exe.linkLibC();
+    linkPolicyGate(exe, target, apex_ffi_lib, &cargo_build_ffi.step);
 
     var ghostty_vt: ?*std.Build.Module = null;
     if (with_ghostty) {
@@ -117,6 +151,7 @@ pub fn build(b: *std.Build) void {
     // http_main.zig → sealed_state.zig → rsa_recipient.zig uses libcrypto.
     gateway_exe.linkSystemLibrary("crypto");
     gateway_exe.linkLibC();
+    linkPolicyGate(gateway_exe, target, apex_ffi_lib, &cargo_build_ffi.step);
     if (with_ghostty) {
         const ghostty_dep = b.dependency("ghostty", .{
             .target = target,
@@ -185,6 +220,7 @@ pub fn build(b: *std.Build) void {
     // exe_tests compiles main.zig → sealed_state.zig → rsa_recipient.zig.
     exe_tests.linkSystemLibrary("crypto");
     exe_tests.linkLibC();
+    linkPolicyGate(exe_tests, target, apex_ffi_lib, &cargo_build_ffi.step);
 
     // A run step that will run the second test executable.
     const run_exe_tests = b.addRunArtifact(exe_tests);
@@ -203,6 +239,7 @@ pub fn build(b: *std.Build) void {
     gateway_tests.root_module.addOptions("build_options", options);
     gateway_tests.linkSystemLibrary("crypto");
     gateway_tests.linkLibC();
+    linkPolicyGate(gateway_tests, target, apex_ffi_lib, &cargo_build_ffi.step);
     if (ghostty_vt) |vt_mod| {
         gateway_tests.root_module.addImport("ghostty-vt", vt_mod);
     }
