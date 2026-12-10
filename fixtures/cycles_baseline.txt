@@ -1,0 +1,110 @@
+
+========================================================================
+SECTION 1: predicate complexity × trace size
+========================================================================
+predicate                                           n          cycles
+------------------------------------------------------------------------
+
+--- Leaf×1 (nodes≈1) ---
+Leaf×1                                       n=    10:          27448 cycles
+Leaf×1                                       n=   100:         124468 cycles
+Leaf×1                                       n=  1000:        1108168 cycles
+Leaf×1                                       n= 10000:       11080168 cycles
+
+--- And[Leaf×2] (nodes≈3) ---
+And[Leaf×2]                                  n=    10:          30723 cycles
+And[Leaf×2]                                  n=   100:         137733 cycles
+And[Leaf×2]                                  n=  1000:        1221333 cycles
+And[Leaf×2]                                  n= 10000:       12192333 cycles
+
+--- And[Leaf×4] (nodes≈5) ---
+And[Leaf×4]                                  n=    10:          32934 cycles
+And[Leaf×4]                                  n=   100:         152274 cycles
+And[Leaf×4]                                  n=  1000:        1359174 cycles
+And[Leaf×4]                                  n= 10000:       13563174 cycles
+
+--- Or[And×2[Leaf×2]] (nodes≈7) ---
+Or[And×2[Leaf×2]]                            n=    10:          33827 cycles
+Or[And×2[Leaf×2]]                            n=   100:         145067 cycles
+Or[And×2[Leaf×2]]                            n=  1000:        1270967 cycles
+Or[And×2[Leaf×2]]                            n= 10000:       12664967 cycles
+
+--- Not[And[Leaf×2]] (nodes≈4) ---
+Not[And[Leaf×2]]                             n=    10:          29602 cycles
+Not[And[Leaf×2]]                             n=   100:         120502 cycles
+Not[And[Leaf×2]]                             n=  1000:        1043002 cycles
+Not[And[Leaf×2]]                             n= 10000:       10403002 cycles
+
+--- SessionSum (nodes≈1) ---
+SessionSum                                   n=    10:          27222 cycles
+SessionSum                                   n=   100:         122352 cycles
+SessionSum                                   n=  1000:        1087152 cycles
+SessionSum                                   n= 10000:       10870152 cycles
+
+--- SessionSum+filter[Leaf] (nodes≈2) ---
+SessionSum+filter[Leaf]                      n=    10:          29481 cycles
+SessionSum+filter[Leaf]                      n=   100:         130101 cycles
+SessionSum+filter[Leaf]                      n=  1000:        1149801 cycles
+SessionSum+filter[Leaf]                      n= 10000:       11481801 cycles
+
+--- And[Leaf×2,SessionSum,SessionCount] (nodes≈5) ---
+And[Leaf×2,SessionSum,SessionCount]          n=    10:          32670 cycles
+And[Leaf×2,SessionSum,SessionCount]          n=   100:         147420 cycles
+And[Leaf×2,SessionSum,SessionCount]          n=  1000:        1308419 cycles
+And[Leaf×2,SessionSum,SessionCount]          n= 10000:       13053419 cycles
+
+--- depth3: And[Or[And[L,L],L],And[L,L]] (nodes≈9) ---
+depth3: And[Or[And[L,L],L],And[L,L]]         n=    10:          37435 cycles
+depth3: And[Or[And[L,L],L],And[L,L]]         n=   100:         169645 cycles
+depth3: And[Or[And[L,L],L],And[L,L]]         n=  1000:        1505245 cycles
+depth3: And[Or[And[L,L],L],And[L,L]]         n= 10000:       14996245 cycles
+
+========================================================================
+SECTION 2: NotInSet set size × trace size
+========================================================================
+predicate                                           n          cycles
+------------------------------------------------------------------------
+
+--- NotInSet[1] ---
+NotInSet[1]                                  n=    10:          28672 cycles
+NotInSet[1]                                  n=   100:         127222 cycles
+NotInSet[1]                                  n=  1000:        1114522 cycles
+NotInSet[1]                                  n= 10000:       11122522 cycles
+
+--- NotInSet[8] ---
+NotInSet[8]                                  n=    10:          39107 cycles
+NotInSet[8]                                  n=   100:         150257 cycles
+NotInSet[8]                                  n=  1000:        1181657 cycles
+NotInSet[8]                                  n= 10000:       11630657 cycles
+
+--- NotInSet[32] ---
+NotInSet[32]                                 n=    10:          80217 cycles
+NotInSet[32]                                 n=   100:         208827 cycles
+NotInSet[32]                                 n=  1000:        1648827 cycles
+NotInSet[32]                                 n= 10000:       13609827 cycles
+
+--- NotInSet[64] ---
+NotInSet[64]                                 n=    10:         132139 cycles
+NotInSet[64]                                 n=   100:         280909 cycles
+NotInSet[64]                                 n=  1000:        2296909 cycles
+NotInSet[64]                                 n= 10000:       16273909 cycles
+
+========================================================================
+SECTION 3: payload size (function_name byte length), n=1000 fixed
+========================================================================
+label                                        name_len          cycles
+------------------------------------------------------------------------
+And[Leaf×2] name_len=8                       n=  1000:        1203873 cycles
+And[Leaf×2] name_len=64                      n=  1000:        2032873 cycles
+And[Leaf×2] name_len=256                     n=  1000:        4912873 cycles
+And[Leaf×2] name_len=1024                    n=  1000:       16432873 cycles
+
+========================================================================
+SECTION 4: endpoint byte length (predicate ignores endpoint), n=1000
+========================================================================
+label                                          ep_len          cycles
+------------------------------------------------------------------------
+And[Leaf×2] ep_len=8                         n=  1000:        1928333 cycles
+And[Leaf×2] ep_len=64                        n=  1000:        2768333 cycles
+And[Leaf×2] ep_len=256                       n=  1000:        5648333 cycles
+And[Leaf×2] ep_len=1024                      n=  1000:       17168333 cycles
