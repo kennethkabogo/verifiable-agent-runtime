@@ -25,3 +25,7 @@ path = "src/cycles.rs"
 [[bin]]
 name = "bench-suite"
 path = "src/bench_suite.rs"
+
+[[bin]]
+name = "prove"
+path = "src/prove.rs"

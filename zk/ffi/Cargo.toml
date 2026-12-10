@@ -12,3 +12,4 @@ crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
 apex-predicate-lib = { path = "../lib" }
+bincode = "1"

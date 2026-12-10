@@ -31,6 +31,8 @@ extern fn apex_session_check(
     has_status_code: bool,
     status_code: u16,
 ) i32;
+extern fn apex_session_trace_len(session: ?*const Session) i64;
+extern fn apex_session_export_trace(session: ?*const Session, buf: [*]u8, len: usize) i32;
 
 /// Discriminates the surface an action came in on. Values are the
 /// `packet_type` field a policy author matches on (see
@@ -87,6 +89,30 @@ pub const PolicyGate = struct {
         if (self.policy) |p| apex_policy_free(p);
         self.session = null;
         self.policy = null;
+    }
+
+    /// Returns a heap-allocated slice containing the bincode-serialized
+    /// packet trace for this session (suitable for retrospective SP1 proving).
+    /// The caller owns the returned slice and must free it.
+    /// Returns an empty slice when no policy is loaded (unconstrained session).
+    pub fn exportTrace(self: *PolicyGate, allocator: std.mem.Allocator) ![]u8 {
+        const session = self.session orelse return allocator.dupe(u8, &[_]u8{});
+
+        self.mutex.lock();
+        defer self.mutex.unlock();
+
+        const byte_len = apex_session_trace_len(session);
+        if (byte_len < 0) {
+            logFfiError("apex_session_trace_len");
+            return error.TraceExportFailed;
+        }
+        const buf = try allocator.alloc(u8, @intCast(byte_len));
+        errdefer allocator.free(buf);
+        if (apex_session_export_trace(session, buf.ptr, buf.len) != 0) {
+            logFfiError("apex_session_export_trace");
+            return error.TraceExportFailed;
+        }
+        return buf;
     }
 
     /// True if `packet` is allowed — both as a standalone action and

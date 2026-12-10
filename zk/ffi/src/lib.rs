@@ -231,6 +231,61 @@ pub unsafe extern "C" fn apex_session_check(
     outcome
 }
 
+/// Returns the byte length of the serialized trace for this session (a sizing
+/// call before `apex_session_export_trace`), or -1 on error.
+#[no_mangle]
+pub unsafe extern "C" fn apex_session_trace_len(session: *const Session) -> i64 {
+    if session.is_null() {
+        set_last_error("apex_session_trace_len: session is null");
+        return -1;
+    }
+    let packets = &(*session).packets;
+    match bincode::serialize(packets) {
+        Ok(bytes) => bytes.len() as i64,
+        Err(e) => {
+            set_last_error(format!("apex_session_trace_len: serialize failed: {e}"));
+            -1
+        }
+    }
+}
+
+/// Copies the bincode-serialized packet trace into `buf[0..len]`.
+/// Call `apex_session_trace_len` first to size the buffer.
+/// Returns 0 on success, -1 on error — call `apex_last_error_message` for why.
+#[no_mangle]
+pub unsafe extern "C" fn apex_session_export_trace(
+    session: *const Session,
+    buf: *mut u8,
+    len: usize,
+) -> i32 {
+    if session.is_null() {
+        set_last_error("apex_session_export_trace: session is null");
+        return -1;
+    }
+    if buf.is_null() {
+        set_last_error("apex_session_export_trace: buf is null");
+        return -1;
+    }
+    let packets = &(*session).packets;
+    let bytes = match bincode::serialize(packets) {
+        Ok(b) => b,
+        Err(e) => {
+            set_last_error(format!("apex_session_export_trace: serialize failed: {e}"));
+            return -1;
+        }
+    };
+    if bytes.len() > len {
+        set_last_error(format!(
+            "apex_session_export_trace: buffer too small ({} < {})",
+            len,
+            bytes.len(),
+        ));
+        return -1;
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf, bytes.len());
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
