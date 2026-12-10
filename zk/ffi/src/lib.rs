@@ -73,6 +73,15 @@ pub struct Session {
 /// without bound.
 const MAX_SESSION_PACKETS: usize = 1_000_000;
 
+/// Defense-in-depth cap on a single `function_name`/`endpoint` field's byte
+/// length. The Zig callers already bound request size well below this
+/// (16 KiB per HTTP request, 64 KiB per vsock line) before it ever reaches
+/// this FFI boundary, but that cap lives in a different language on the
+/// other side of the ABI — this one holds even if a future caller doesn't
+/// enforce it, so `MAX_SESSION_PACKETS` can't be paired with unbounded
+/// per-packet fields to blow up session memory.
+const MAX_FIELD_LEN: usize = 65_536;
+
 /// Decodes and shape-validates a policy from its wire-format bytes
 /// (the output of `apex-policy compile`). Returns null on any failure —
 /// call `apex_last_error_message()` for why. Caller owns the returned
@@ -170,6 +179,12 @@ pub unsafe extern "C" fn apex_session_check(
         set_last_error("apex_session_check: session packet cap exceeded");
         return -1;
     }
+    if (has_function_name && function_name_len > MAX_FIELD_LEN)
+        || (has_endpoint && endpoint_len > MAX_FIELD_LEN)
+    {
+        set_last_error("apex_session_check: field exceeds MAX_FIELD_LEN");
+        return -1;
+    }
 
     let packet = Packet {
         packet_type,
@@ -191,14 +206,29 @@ pub unsafe extern "C" fn apex_session_check(
     let predicate = &session.predicate;
     let packets = &session.packets;
     let result = panic::catch_unwind(panic::AssertUnwindSafe(|| evaluate_all(predicate, packets)));
-    match result {
+    let outcome = match result {
         Ok(true) => 1,
         Ok(false) => 0,
         Err(_) => {
             set_last_error("apex_session_check: evaluator panicked (fail closed)");
             -1
         }
+    };
+
+    // Only a compliant packet becomes part of the session's durable trace.
+    // Session-level aggregates (e.g. SessionSum) are monotonic, so if a
+    // denied/erroring packet stayed in the trace it would permanently trip
+    // the aggregate for every later check in this session — and since one
+    // `PolicyGate` session is shared by the whole gateway process across all
+    // callers, a single over-threshold request would turn into a standing
+    // denial of service for every other caller for the rest of the
+    // process's life. Rolling it back means a denial applies only to the
+    // packet that triggered it.
+    if outcome != 1 {
+        session.packets.pop();
     }
+
+    outcome
 }
 
 #[cfg(test)]
@@ -302,6 +332,60 @@ mod tests {
                 false, 0,
             );
             assert_eq!(second, 0); // 600 + 600 = 1200, not < 1000
+
+            apex_session_free(session);
+            apex_policy_free(policy);
+        }
+    }
+
+    #[test]
+    fn denied_packet_does_not_poison_future_checks() {
+        // session_sum < 1000. A single over-threshold packet must be denied
+        // for itself without permanently tripping the aggregate for every
+        // packet checked afterward.
+        let bytes = Predicate::SessionSum {
+            field: FieldId::Amount,
+            filter: None,
+            op: Op::Lt,
+            threshold: 1_000,
+        }
+        .encode();
+        unsafe {
+            let policy = apex_policy_load(bytes.as_ptr(), bytes.len());
+            let session = apex_session_new(policy);
+
+            let over = apex_session_check(
+                session, 0x05, false, std::ptr::null(), 0, true, 5_000, false, std::ptr::null(),
+                0, false, 0,
+            );
+            assert_eq!(over, 0);
+
+            let after = apex_session_check(
+                session, 0x05, false, std::ptr::null(), 0, true, 600, false, std::ptr::null(), 0,
+                false, 0,
+            );
+            // Would have been denied forever pre-fix, since the 5_000 packet
+            // would have stayed in the trace and kept the sum over threshold.
+            assert_eq!(after, 1);
+
+            apex_session_free(session);
+            apex_policy_free(policy);
+        }
+    }
+
+    #[test]
+    fn oversized_field_fails_closed() {
+        let bytes = amount_leq_policy_bytes(1_000_000);
+        unsafe {
+            let policy = apex_policy_load(bytes.as_ptr(), bytes.len());
+            let session = apex_session_new(policy);
+
+            let huge = vec![b'a'; MAX_FIELD_LEN + 1];
+            let r = apex_session_check(
+                session, 0x05, true, huge.as_ptr(), huge.len(), false, 0, false,
+                std::ptr::null(), 0, false, 0,
+            );
+            assert_eq!(r, -1);
 
             apex_session_free(session);
             apex_policy_free(policy);
