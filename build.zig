@@ -49,6 +49,9 @@ pub fn build(b: *std.Build) void {
                 step.linkSystemLibrary("pthread");
                 step.linkSystemLibrary("dl");
                 step.linkSystemLibrary("m");
+                // catch_unwind in the FFI bridge needs libgcc_s for the
+                // _Unwind_* personality symbols on glibc Linux.
+                step.linkSystemLibrary("gcc_s");
             }
         }
     }.apply;
