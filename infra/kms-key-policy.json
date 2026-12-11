@@ -2,12 +2,27 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "RootFullAccess",
+      "Sid": "RootAdminAccessOnly",
       "Effect": "Allow",
       "Principal": {
         "AWS": "arn:aws:iam::606670635504:root"
       },
-      "Action": "kms:*",
+      "NotAction": [
+        "kms:Decrypt",
+        "kms:Encrypt",
+        "kms:ReEncryptFrom",
+        "kms:ReEncryptTo",
+        "kms:GenerateDataKey",
+        "kms:GenerateDataKeyWithoutPlaintext",
+        "kms:GenerateDataKeyPair",
+        "kms:GenerateDataKeyPairWithoutPlaintext",
+        "kms:Sign",
+        "kms:Verify",
+        "kms:VerifyMac",
+        "kms:GenerateMac",
+        "kms:GetPublicKey",
+        "kms:DeriveSharedSecret"
+      ],
       "Resource": "*"
     },
     {
@@ -40,7 +55,8 @@
         "kms:TagResource",
         "kms:UntagResource",
         "kms:ScheduleKeyDeletion",
-        "kms:CancelKeyDeletion"
+        "kms:CancelKeyDeletion",
+        "kms:RetireGrant"
       ],
       "Resource": "*",
       "Condition": {
