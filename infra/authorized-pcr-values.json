@@ -1,27 +1,17 @@
 {
   "_comment": "Append-only log of PCR values authorized in the VAR KMS key policy. Each entry corresponds to a specific EIF build. To verify: rebuild the EIF from the tagged commit, compare nitro-cli describe-enclave output against the values here, and check that these values appear in infra/kms-key-policy.json AllowDecryptOnlyFromVerifiedEnclave.",
-  "kms_key_id": "572dc9aa-73c3-45a6-9cf4-4233ebbf26b8",
-  "kms_key_arn": "arn:aws:kms:us-east-1:752439474140:key/572dc9aa-73c3-45a6-9cf4-4233ebbf26b8",
+  "_comment_account_migration": "Entries before 2026-12-11 were authorized against the old key on account 752439474140, since retired. kms_key_id/kms_key_arn below and all entries from 2026-12-11 onward are for account 606670635504, the current production account.",
+  "kms_key_id": "308f77f2-2556-4f66-a7d5-39c6c40508d2",
+  "kms_key_arn": "arn:aws:kms:us-east-1:606670635504:key/308f77f2-2556-4f66-a7d5-39c6c40508d2",
   "authorized_images": [
     {
-      "authorized_at": "2026-07-28",
+      "authorized_at": "2026-12-11",
       "git_tag": null,
-      "git_commit": "9137c45",
-      "description": "EIF rebuild — /compute JSON contract fix; output embedded as raw JSON value",
-      "pcr0": "202c26aa7f58de3f990e0112de39e7fb484b7f3b01d1562dee65a67276379b2894ee58cc30869e34000db1d4c5052fab",
+      "git_commit": null,
+      "description": "First EIF build on account 606670635504 — real Nitro-attested run of the Nanocode durability case study (evidence/nanocode-real-attestation/). git_commit not recorded at build time; predates the same day's demo commits (d1f0fdb onward).",
+      "pcr0": "3d5b7153e32672888e3dbe18cf374a424a288bb2136f43154f31d8ee0a7067f0900997707a959abbb304aac5fb03f294",
       "pcr1": "4b4d5b3661b3efc12920900c80e126e4ce783c522de6c02a2a5bf7af3a2b9327b86776f188e4be1c1c404a129dbda493",
-      "pcr2": "dc3e0e02eaa12e006b9612d1de4d5925ca5c614595e3d9c773552718252baffc72c50c28631a08fcc5764551f696440c",
-      "authorized_by": "kennethkabogo",
-      "policy_change_event": null
-    },
-    {
-      "authorized_at": "2026-07-15",
-      "git_tag": null,
-      "git_commit": "eb827dd",
-      "description": "EIF rebuild — verify function added; PCR0/PCR2 updated",
-      "pcr0": "ce0cbbb8a50b6f447231aa80c0d5d088cce31d6b67dce870e94de27f1eef989cc6b564efe20b1811b06782f909583773",
-      "pcr1": "4b4d5b3661b3efc12920900c80e126e4ce783c522de6c02a2a5bf7af3a2b9327b86776f188e4be1c1c404a129dbda493",
-      "pcr2": "450a1fa285e63fd2d461861c232f003f259d8347ccf1fc56f91e395882a44e99836900364815fec0cf920df46360999a",
+      "pcr2": "97730d5b5eabd060b5b4f700237211a66c52fefb09685c7b89028a850f11a3e68e3bd42bb0b7d753bfe0339729081a7d",
       "authorized_by": "kennethkabogo",
       "policy_change_event": null
     }

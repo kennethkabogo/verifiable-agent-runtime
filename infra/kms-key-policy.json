@@ -5,7 +5,7 @@
       "Sid": "RootFullAccess",
       "Effect": "Allow",
       "Principal": {
-        "AWS": "arn:aws:iam::752439474140:root"
+        "AWS": "arn:aws:iam::606670635504:root"
       },
       "Action": "kms:*",
       "Resource": "*"
@@ -14,7 +14,7 @@
       "Sid": "KeyAdministrationReadOnly",
       "Effect": "Allow",
       "Principal": {
-        "AWS": "arn:aws:iam::752439474140:user/kenneth-dev"
+        "AWS": "arn:aws:iam::606670635504:user/var-cli-user"
       },
       "Action": [
         "kms:Describe*",
@@ -27,7 +27,7 @@
       "Sid": "KeyAdministrationMutating",
       "Effect": "Allow",
       "Principal": {
-        "AWS": "arn:aws:iam::752439474140:user/kenneth-dev"
+        "AWS": "arn:aws:iam::606670635504:user/var-cli-user"
       },
       "Action": [
         "kms:Create*",
@@ -53,7 +53,7 @@
       "Sid": "AllowEncrypt",
       "Effect": "Allow",
       "Principal": {
-        "AWS": "arn:aws:iam::752439474140:role/var-enclave-host"
+        "AWS": "arn:aws:iam::606670635504:role/var-nitro-dev-ec2-role"
       },
       "Action": [
         "kms:Encrypt",
@@ -66,15 +66,15 @@
       "Sid": "AllowDecryptOnlyFromVerifiedEnclave",
       "Effect": "Allow",
       "Principal": {
-        "AWS": "arn:aws:iam::752439474140:role/var-enclave-host"
+        "AWS": "arn:aws:iam::606670635504:role/var-nitro-dev-ec2-role"
       },
       "Action": "kms:Decrypt",
       "Resource": "*",
       "Condition": {
         "StringEqualsIgnoreCase": {
-          "kms:RecipientAttestation:PCR0": "202c26aa7f58de3f990e0112de39e7fb484b7f3b01d1562dee65a67276379b2894ee58cc30869e34000db1d4c5052fab",
+          "kms:RecipientAttestation:PCR0": "3d5b7153e32672888e3dbe18cf374a424a288bb2136f43154f31d8ee0a7067f0900997707a959abbb304aac5fb03f294",
           "kms:RecipientAttestation:PCR1": "4b4d5b3661b3efc12920900c80e126e4ce783c522de6c02a2a5bf7af3a2b9327b86776f188e4be1c1c404a129dbda493",
-          "kms:RecipientAttestation:PCR2": "dc3e0e02eaa12e006b9612d1de4d5925ca5c614595e3d9c773552718252baffc72c50c28631a08fcc5764551f696440c"
+          "kms:RecipientAttestation:PCR2": "97730d5b5eabd060b5b4f700237211a66c52fefb09685c7b89028a850f11a3e68e3bd42bb0b7d753bfe0339729081a7d"
         }
       }
     }

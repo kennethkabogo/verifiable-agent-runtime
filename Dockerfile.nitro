@@ -8,6 +8,6 @@ COPY zig-out/bin/VAR         /usr/local/bin/VAR
 COPY zig-out/bin/VAR-gateway /usr/local/bin/VAR-gateway
 COPY zig-out/bin/var-bench   /usr/local/bin/var-bench
 
-ENV VAR_KMS_KEY_ARN=arn:aws:kms:us-east-1:752439474140:key/572dc9aa-73c3-45a6-9cf4-4233ebbf26b8
+ENV VAR_KMS_KEY_ARN=arn:aws:kms:us-east-1:606670635504:key/308f77f2-2556-4f66-a7d5-39c6c40508d2
 
 ENTRYPOINT ["/usr/local/bin/VAR-gateway"]

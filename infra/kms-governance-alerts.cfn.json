@@ -7,7 +7,7 @@
     },
     "KmsKeyId": {
       "Type": "String",
-      "Default": "572dc9aa-73c3-45a6-9cf4-4233ebbf26b8",
+      "Default": "308f77f2-2556-4f66-a7d5-39c6c40508d2",
       "Description": "Key ID (not ARN) of the VAR signing key"
     }
   },

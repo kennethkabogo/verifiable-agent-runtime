@@ -1,0 +1,13 @@
+*.mp4
+*.mov
+*.pdf
+*.pem
+.git
+.zig-cache
+node_modules
+__pycache__
+*.pyc
+infra/*.json
+scratchpad
+zk/target
+.venv-marketplace
