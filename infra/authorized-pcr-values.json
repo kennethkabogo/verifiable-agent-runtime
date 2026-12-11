@@ -6,9 +6,9 @@
   "authorized_images": [
     {
       "authorized_at": "2026-12-11",
-      "git_tag": null,
-      "git_commit": null,
-      "description": "First EIF build on account 606670635504 — real Nitro-attested run of the Nanocode durability case study (evidence/nanocode-real-attestation/). git_commit not recorded at build time; predates the same day's demo commits (d1f0fdb onward).",
+      "git_tag": "nitro-eif-2026-12-11",
+      "git_commit": "aade327f55cbc31efe8ac5e9af6071860cf8fe3b",
+      "description": "Reproducible rebuild from a clean clone of the tagged commit, confirming the PCR0/1/2 already authorized on the key (from the original, untraceable build during the Nanocode durability case study — evidence/nanocode-real-attestation/) are bit-for-bit reproducible. To verify independently: git checkout nitro-eif-2026-12-11, docker build --target builder, extract zig-out/bin/*, docker build -f Dockerfile.nitro, nitro-cli build-enclave — PCR0/1/2 below should match exactly.",
       "pcr0": "3d5b7153e32672888e3dbe18cf374a424a288bb2136f43154f31d8ee0a7067f0900997707a959abbb304aac5fb03f294",
       "pcr1": "4b4d5b3661b3efc12920900c80e126e4ce783c522de6c02a2a5bf7af3a2b9327b86776f188e4be1c1c404a129dbda493",
       "pcr2": "97730d5b5eabd060b5b4f700237211a66c52fefb09685c7b89028a850f11a3e68e3bd42bb0b7d753bfe0339729081a7d",
