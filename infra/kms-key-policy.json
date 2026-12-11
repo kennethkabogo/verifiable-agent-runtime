@@ -72,9 +72,9 @@
       "Resource": "*",
       "Condition": {
         "StringEqualsIgnoreCase": {
-          "kms:RecipientAttestation:PCR0": "3d5b7153e32672888e3dbe18cf374a424a288bb2136f43154f31d8ee0a7067f0900997707a959abbb304aac5fb03f294",
+          "kms:RecipientAttestation:PCR0": "2856090c98c3bc6653bec9faf90aab1be47d43ead96d66d26dece835052aaaa7b619629464be25fa1f90128eb6fc1808",
           "kms:RecipientAttestation:PCR1": "4b4d5b3661b3efc12920900c80e126e4ce783c522de6c02a2a5bf7af3a2b9327b86776f188e4be1c1c404a129dbda493",
-          "kms:RecipientAttestation:PCR2": "97730d5b5eabd060b5b4f700237211a66c52fefb09685c7b89028a850f11a3e68e3bd42bb0b7d753bfe0339729081a7d"
+          "kms:RecipientAttestation:PCR2": "a617112ad51c62b0c357b1ef97bb7add9fb085ffba06e1e1b72d0ce244249dca857270797fce4cbf16c9f57b074187bf"
         }
       }
     }

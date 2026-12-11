@@ -14,6 +14,17 @@
       "pcr2": "97730d5b5eabd060b5b4f700237211a66c52fefb09685c7b89028a850f11a3e68e3bd42bb0b7d753bfe0339729081a7d",
       "authorized_by": "kennethkabogo",
       "policy_change_event": null
+    },
+    {
+      "authorized_at": "2026-12-11",
+      "git_tag": "nitro-eif-2026-12-11-authfix",
+      "git_commit": "175b06d8d29148809d2bdbfb02d5c1e0c88f51b0",
+      "description": "Supersedes the previous entry. Fixes a fail-open bug: VAR-gateway now refuses to start on real Nitro hardware without VAR_API_TOKEN set (previously, auth was silently disabled the entire time this key's PCR0 was authorized). Also bakes VAR_API_TOKEN into the image via mandatory --build-arg (see infra/kms-key-policy.json comment and the commit message for the accepted tradeoff this implies). Verified on real hardware: a no-token build refuses to boot with the intended error; the real build enforces 401/200 correctly on GET /session. NOTE: at authorization time, this PCR0 condition does not yet provide real protection — the instance role's inline IAM policy (var-kms-access) grants kms:Decrypt on this key unconditionally, bypassing this condition via AWS's root-delegation behavior. See conversation history 2026-12-11 for details; this needs a separate fix.",
+      "pcr0": "2856090c98c3bc6653bec9faf90aab1be47d43ead96d66d26dece835052aaaa7b619629464be25fa1f90128eb6fc1808",
+      "pcr1": "4b4d5b3661b3efc12920900c80e126e4ce783c522de6c02a2a5bf7af3a2b9327b86776f188e4be1c1c404a129dbda493",
+      "pcr2": "a617112ad51c62b0c357b1ef97bb7add9fb085ffba06e1e1b72d0ce244249dca857270797fce4cbf16c9f57b074187bf",
+      "authorized_by": "kennethkabogo",
+      "policy_change_event": null
     }
   ]
 }
