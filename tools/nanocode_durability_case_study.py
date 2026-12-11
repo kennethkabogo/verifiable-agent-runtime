@@ -139,7 +139,15 @@ def main() -> int:
     parser.add_argument("--resume-timeout", type=float, default=90.0, help="seconds to wait for the resumed turn to finish")
     parser.add_argument("--bundle-out", default="nanocode_durability_bundle.log")
     parser.add_argument("--keep-workdir", action="store_true", help="don't delete the scratch workdir on exit")
+    parser.add_argument("--model", default=None, help="passed through to `nc exec -m`")
+    parser.add_argument("--thinking", default=None, help="passed through to `nc exec -t`")
     args = parser.parse_args()
+
+    nc_model_args: list[str] = []
+    if args.model:
+        nc_model_args += ["-m", args.model]
+    if args.thinking:
+        nc_model_args += ["-t", args.thinking]
 
     if shutil.which(args.nc_bin) is None and not Path(args.nc_bin).exists():
         print(f"error: nanocode binary not found ({args.nc_bin!r}); install from "
@@ -170,7 +178,7 @@ def main() -> int:
         _log(args.gateway, args.token, f"task: in-flight shell command, sleep={args.sleep_secs}s")
 
         print(f"[2/7] launching `nc exec` (workdir={workdir}) ...")
-        proc = run_nc(args.nc_bin, workdir, ["--name", "durability-check", task], nc_log_1)
+        proc = run_nc(args.nc_bin, workdir, [*nc_model_args, "--name", "durability-check", task], nc_log_1)
 
         print(f"[3/7] waiting up to {args.marker_timeout}s for the tool call to start ...")
         if not wait_for_marker(marker_started, args.marker_timeout):
@@ -194,7 +202,7 @@ def main() -> int:
             print("warning: done.marker already existed before the kill — increase --sleep-secs for a cleaner mid-flight kill.", file=sys.stderr)
 
         print(f"[5/7] restarting via `nc exec --continue` and waiting up to {args.resume_timeout}s ...")
-        resume_proc = run_nc(args.nc_bin, workdir, ["--continue", "Continue exactly where you left off."], nc_log_2)
+        resume_proc = run_nc(args.nc_bin, workdir, [*nc_model_args, "--continue", "Continue exactly where you left off."], nc_log_2)
         try:
             resume_proc.wait(timeout=args.resume_timeout)
         except subprocess.TimeoutExpired:
