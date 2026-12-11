@@ -10,6 +10,7 @@
 #   logs               stream the enclave console
 #   pcr0               print the PCR0 measurement of the EIF (use after build-eif)
 #   install-proxy      install the KMS proxy on the host instance (sudo required)
+#   install-gateway-proxy  install the production gateway proxy on the host instance (sudo required)
 #   install-health-check  install the health-check timer on the host instance (sudo required)
 #   create-alarm       create the CloudWatch alarm for enclave health (run once)
 #   test               run Zig unit tests + Python pytest suites
@@ -30,7 +31,7 @@ ENCLAVE_CPUS   ?= 2
 EIF_PATH       ?= var.eif
 
 # ──────────────────────────────────────────────────────────────────────────────
-.PHONY: all build build-eif create-ecr push-ecr run run-debug stop logs pcr0 run-bridge bench-enclave install-proxy install-health-check create-alarm test clean
+.PHONY: all build build-eif create-ecr push-ecr run run-debug stop logs pcr0 run-bridge bench-enclave install-proxy install-gateway-proxy install-health-check create-alarm test clean
 
 all: build
 
@@ -125,6 +126,18 @@ install-proxy:
 	@echo "var-kms-proxy started; var-enclave enabled (start manually after placing var.eif)."
 	@echo "  sudo cp var.eif /opt/var/"
 	@echo "  sudo systemctl start var-enclave"
+
+# 8d. Install the production gateway proxy on the parent EC2 instance (requires sudo)
+#     Unlike `run-bridge` (dev/operator, manual, requires VAR_BRIDGE_DEV=1), this
+#     runs unattended under systemd. Binds 127.0.0.1:8765 only — a TLS-terminating
+#     reverse proxy for external traffic is separate, not-yet-built work.
+install-gateway-proxy:
+	sudo mkdir -p /opt/var
+	sudo cp src/host/gateway_proxy.py /opt/var/
+	sudo cp src/host/var-gateway-proxy.service /etc/systemd/system/
+	sudo systemctl daemon-reload
+	sudo systemctl enable --now var-gateway-proxy
+	@echo "var-gateway-proxy enabled. sudo journalctl -u var-gateway-proxy -f to watch it."
 
 # 9a. Install the health-check timer on the parent EC2 instance (requires sudo)
 install-health-check:

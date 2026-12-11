@@ -1,0 +1,66 @@
+# /etc/systemd/system/var-gateway-proxy.service
+#
+# Systemd unit for the production VAR gateway proxy (TCP<->vsock forwarder).
+#
+# Installation on the Nitro parent instance:
+#
+#   1. Copy proxy.py to /opt/var/gateway_proxy.py (or adjust ExecStart below).
+#   2. Copy this unit file:
+#        sudo cp var-gateway-proxy.service /etc/systemd/system/
+#   3. Reload and enable:
+#        sudo systemctl daemon-reload
+#        sudo systemctl enable --now var-gateway-proxy
+#   4. Check logs:
+#        sudo journalctl -u var-gateway-proxy -f
+#
+# This binds 127.0.0.1:8765 only. It is not a public listener — a reverse
+# proxy terminating TLS for external traffic is a separate piece of work
+# that forwards to this port. Request authentication is enforced inside
+# the enclave by VAR-gateway's own Authorization: Bearer check, not here;
+# this service only forwards bytes between the host and the enclave's
+# vsock interface.
+#
+# Unlike src/host/vsock_bridge.py (dev/operator tool, manual SSH-tunnel
+# use, requires VAR_BRIDGE_DEV=1), this is meant to run unattended.
+
+[Unit]
+Description=VAR gateway proxy (TCP<->vsock, production)
+Documentation=https://github.com/kennethkabogo/verifiable-agent-runtime
+After=network.target var-enclave.service
+Requires=var-enclave.service
+StartLimitIntervalSec=60s
+StartLimitBurst=5
+
+[Service]
+Type=simple
+
+# Run as a dedicated unprivileged user.
+# Create with:  sudo useradd --system --no-create-home var-proxy
+User=var-proxy
+Group=var-proxy
+
+WorkingDirectory=/opt/var
+ExecStart=/usr/bin/python3 /opt/var/gateway_proxy.py \
+    --tcp-port 8765 \
+    --vsock-cid 16 \
+    --vsock-port 8765 \
+    --max-conns 64
+
+Restart=on-failure
+RestartSec=5s
+
+# Hardening: restrict what the proxy process can do on the host.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+DeviceAllow=
+DevicePolicy=closed
+RestrictAddressFamilies=AF_INET AF_INET6 AF_VSOCK
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=var-gateway-proxy
+
+[Install]
+WantedBy=multi-user.target
