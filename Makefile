@@ -11,6 +11,7 @@
 #   pcr0               print the PCR0 measurement of the EIF (use after build-eif)
 #   install-proxy      install the KMS proxy on the host instance (sudo required)
 #   install-gateway-proxy  install the production gateway proxy on the host instance (sudo required)
+#   install-cloudflared  install the Cloudflare Tunnel exposing the gateway over TLS (sudo required)
 #   install-health-check  install the health-check timer on the host instance (sudo required)
 #   create-alarm       create the CloudWatch alarm for enclave health (run once)
 #   test               run Zig unit tests + Python pytest suites
@@ -36,8 +37,24 @@ EIF_PATH       ?= var.eif
 # the value never touches a file on disk.
 VAR_API_TOKEN  ?= $(shell aws ssm get-parameter --name /var/gateway/api-token --with-decryption --region $(AWS_DEFAULT_REGION) --query Parameter.Value --output text 2>/dev/null)
 
+# Cloudflare Tunnel run token. Same sourcing pattern as VAR_API_TOKEN above:
+# read from SSM at install time, never written to a file you have to manage.
+CLOUDFLARE_TUNNEL_TOKEN ?= $(shell aws ssm get-parameter --name /var/gateway/cloudflare-tunnel-token --with-decryption --region $(AWS_DEFAULT_REGION) --query Parameter.Value --output text 2>/dev/null)
+CLOUDFLARED_ARCH ?= $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+
+# Pinned cloudflared release + its known-good SHA-256 (no official checksums
+# file is published for this release, so these were computed by downloading
+# and hashing both binaries at pin time: 2026-12-11). Bump CLOUDFLARED_VERSION
+# deliberately and recompute both hashes when upgrading -- never point this
+# at "latest", since an unpinned, unverified binary download onto a host that
+# also runs the Nitro enclave and KMS proxy is exactly the kind of supply
+# chain risk this project's own threat model is built to avoid.
+CLOUDFLARED_VERSION ?= 2026.12.0
+CLOUDFLARED_SHA256_amd64 ?= 55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef
+CLOUDFLARED_SHA256_arm64 ?= 113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373
+
 # ──────────────────────────────────────────────────────────────────────────────
-.PHONY: all build build-eif create-ecr push-ecr run run-debug stop logs pcr0 run-bridge bench-enclave install-proxy install-gateway-proxy install-health-check create-alarm test clean
+.PHONY: all build build-eif create-ecr push-ecr run run-debug stop logs pcr0 run-bridge bench-enclave install-proxy install-gateway-proxy install-cloudflared install-health-check create-alarm test clean
 
 all: build
 
@@ -145,6 +162,24 @@ install-gateway-proxy:
 	sudo systemctl daemon-reload
 	sudo systemctl enable --now var-gateway-proxy
 	@echo "var-gateway-proxy enabled. sudo journalctl -u var-gateway-proxy -f to watch it."
+
+install-cloudflared:
+	@test -n "$(CLOUDFLARE_TUNNEL_TOKEN)" || { echo "CLOUDFLARE_TUNNEL_TOKEN is empty — populate /var/gateway/cloudflare-tunnel-token in SSM" >&2; exit 1; }
+	tmp=$$(mktemp -d) && \
+	  curl -fsSL -o "$$tmp/cloudflared" \
+	    https://github.com/cloudflare/cloudflared/releases/download/$(CLOUDFLARED_VERSION)/cloudflared-linux-$(CLOUDFLARED_ARCH) && \
+	  echo "$(CLOUDFLARED_SHA256_$(CLOUDFLARED_ARCH))  $$tmp/cloudflared" | sha256sum -c - && \
+	  sudo install -m 0755 "$$tmp/cloudflared" /usr/local/bin/cloudflared && \
+	  rm -rf "$$tmp"
+	sudo useradd --system --no-create-home var-cloudflared 2>/dev/null || true
+	sudo mkdir -p /etc/cloudflared
+	echo "TUNNEL_TOKEN=$(CLOUDFLARE_TUNNEL_TOKEN)" | sudo tee /etc/cloudflared/tunnel.env > /dev/null
+	sudo chown var-cloudflared:var-cloudflared /etc/cloudflared/tunnel.env
+	sudo chmod 600 /etc/cloudflared/tunnel.env
+	sudo cp src/host/var-cloudflared.service /etc/systemd/system/
+	sudo systemctl daemon-reload
+	sudo systemctl enable --now var-cloudflared
+	@echo "var-cloudflared enabled. sudo journalctl -u var-cloudflared -f to watch it."
 
 # 9a. Install the health-check timer on the parent EC2 instance (requires sudo)
 install-health-check:

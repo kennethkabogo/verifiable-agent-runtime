@@ -1,0 +1,71 @@
+# /etc/systemd/system/var-cloudflared.service
+#
+# Systemd unit for the Cloudflare Tunnel that exposes the VAR gateway at
+# gateway.varprotocol.com over TLS, without opening any inbound port on this
+# host. cloudflared makes only outbound connections to Cloudflare's edge;
+# Cloudflare terminates TLS there and forwards decrypted HTTP to
+# 127.0.0.1:8765 (var-gateway-proxy, unchanged).
+#
+# This does not replace application-level auth: the gateway's own
+# Authorization: Bearer check (see src/runtime/http.zig / VAR_API_TOKEN)
+# still applies to every request that reaches it through the tunnel.
+#
+# Installation on the Nitro parent instance:
+#
+#   1. Install the cloudflared binary to /usr/local/bin/cloudflared
+#      (see Makefile's install-cloudflared target).
+#   2. Write /etc/cloudflared/tunnel.env containing:
+#        TUNNEL_TOKEN=<tunnel run token, from SSM /var/gateway/cloudflare-tunnel-token>
+#      mode 600, owned by var-cloudflared.
+#   3. Copy this unit file:
+#        sudo cp var-cloudflared.service /etc/systemd/system/
+#   4. Reload and enable:
+#        sudo systemctl daemon-reload
+#        sudo systemctl enable --now var-cloudflared
+#   5. Check logs:
+#        sudo journalctl -u var-cloudflared -f
+#
+# The tunnel's ingress rules (hostname -> origin) are managed remotely via
+# the Cloudflare API (config_src=cloudflare), not a local config.yml -- see
+# the tunnel creation commands in the project history for how
+# gateway.varprotocol.com was routed to http://127.0.0.1:8765.
+
+[Unit]
+Description=VAR gateway Cloudflare Tunnel (TLS termination at Cloudflare's edge)
+Documentation=https://github.com/kennethkabogo/verifiable-agent-runtime
+After=network-online.target var-gateway-proxy.service
+Wants=network-online.target
+Requires=var-gateway-proxy.service
+StartLimitIntervalSec=60s
+StartLimitBurst=5
+
+[Service]
+Type=simple
+
+# Run as a dedicated unprivileged user.
+# Create with:  sudo useradd --system --no-create-home var-cloudflared
+User=var-cloudflared
+Group=var-cloudflared
+
+EnvironmentFile=/etc/cloudflared/tunnel.env
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate run
+
+Restart=on-failure
+RestartSec=5s
+
+# Hardening: restrict what the tunnel process can do on the host. It only
+# needs outbound TCP/UDP to Cloudflare's edge and to read its env file.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+DeviceAllow=
+DevicePolicy=closed
+RestrictAddressFamilies=AF_INET AF_INET6
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=var-cloudflared
+
+[Install]
+WantedBy=multi-user.target
