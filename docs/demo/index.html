@@ -369,7 +369,7 @@ body {
 const SIM_NOTE = 'Attestation mode: <code>simulation</code> — Nitro hardware signature skipped (§11).<br>' +
   'In production, segment headers carry a hardware-signed COSE attestation document from the enclave.';
 const REAL_NOTE = 'Attestation mode: <code>real</code> — COSE_Sign1 verified against AWS Nitro\'s own root CA (chain depth 5).<br>' +
-  'Captured from a live SIGKILL/resume durability run against <a href="https://github.com/nanocodexyz/nanocode" target="_blank" rel="noopener">Nanocode</a> inside a genuine Nitro Enclave — not a fixture.';
+  'Captured from a live SIGKILL/resume durability run against an open-source coding agent inside a genuine Nitro Enclave — not a fixture.';
 
 const BUNDLES = {
   clean: {
@@ -403,7 +403,7 @@ const BUNDLES = {
     ],
   },
   real: {
-    tag: 'nanocode_durability · real',
+    tag: 'durability_check · real',
     note: REAL_NOTE,
     fields: [
       { key: 'magic',       val: 'APXB',                                  cls: '' },
