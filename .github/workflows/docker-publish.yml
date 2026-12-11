@@ -5,6 +5,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The published tag is a static :latest, so a superseded build adds nothing
+# once a newer commit is already building -- cancel the stale one instead of
+# burning runner minutes on an image nobody will see.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   packages: write

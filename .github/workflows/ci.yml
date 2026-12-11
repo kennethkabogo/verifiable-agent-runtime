@@ -5,6 +5,13 @@ on:
     branches: ["main", "claude/**"]
   pull_request:
 
+# A newer push to the same branch/PR supersedes whatever this workflow was
+# already running for it -- no reason to let a stale run keep burning runner
+# minutes once there's a newer commit to check instead.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ── Struct integrity (fast, no toolchain needed) ───────────────────────────
   lint-struct:
