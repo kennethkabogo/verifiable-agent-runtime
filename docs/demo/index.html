@@ -169,6 +169,11 @@ body {
   border-color: var(--red-bdr);
 }
 .btn-tampered:hover { background: var(--red-dim); }
+.btn-real {
+  background: var(--surface); color: var(--green);
+  border-color: var(--green-bdr);
+}
+.btn-real:hover { background: var(--green-dim); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .action-note { font-size: .8125rem; color: var(--text-2); }
 
@@ -305,7 +310,7 @@ body {
     <span class="brand-sep">/</span>
     <span class="brand-sub">verifiable agent runtime</span>
   </a>
-  <span class="conn-badge">● fixture bundle · v2.11.1</span>
+  <span class="conn-badge">● 2 fixtures + 1 live Nitro run</span>
 </header>
 
 <main class="main">
@@ -323,6 +328,7 @@ body {
   <div class="action-bar">
     <button class="btn btn-verify"   id="verifyCleanBtn">Verify clean bundle</button>
     <button class="btn btn-tampered" id="verifyTamperedBtn">Verify tampered bundle</button>
+    <button class="btn btn-real"     id="verifyRealBtn">Verify real attestation</button>
     <span class="action-note" id="actionNote">Select a bundle to run verification.</span>
   </div>
 
@@ -335,16 +341,13 @@ body {
       </div>
       <div class="panel-body">
         <div class="bundle-fields" id="bundleFields"></div>
-        <p class="bundle-note">
-          Attestation mode: <code>simulation</code> — Nitro hardware signature skipped (§11).<br>
-          In production, segment headers carry a hardware-signed COSE attestation document from the enclave.
-        </p>
+        <p class="bundle-note" id="bundleNote"></p>
       </div>
     </div>
 
     <div class="panel">
       <div class="panel-header">
-        <span class="panel-title">APEX Verification · v2.11.1</span>
+        <span class="panel-title">APEX Verification</span>
         <span class="panel-badge" id="ecrBadge"></span>
       </div>
       <div class="panel-body">
@@ -363,9 +366,15 @@ body {
 
 <script>
 // ── Bundle data ──────────────────────────────────────────────────────────────
+const SIM_NOTE = 'Attestation mode: <code>simulation</code> — Nitro hardware signature skipped (§11).<br>' +
+  'In production, segment headers carry a hardware-signed COSE attestation document from the enclave.';
+const REAL_NOTE = 'Attestation mode: <code>real</code> — COSE_Sign1 verified against AWS Nitro\'s own root CA (chain depth 5).<br>' +
+  'Captured from a live SIGKILL/resume durability run against <a href="https://github.com/nanocodexyz/nanocode" target="_blank" rel="noopener">Nanocode</a> inside a genuine Nitro Enclave — not a fixture.';
+
 const BUNDLES = {
   clean: {
     tag: 'fixture_14n · clean',
+    note: SIM_NOTE,
     fields: [
       { key: 'magic',       val: 'APXB',                                  cls: '' },
       { key: 'version',     val: '2.11.1',                                cls: '' },
@@ -380,6 +389,7 @@ const BUNDLES = {
   },
   tampered: {
     tag: 'fixture_14n · tampered',
+    note: SIM_NOTE,
     fields: [
       { key: 'magic',       val: 'APXB',                                  cls: '' },
       { key: 'version',     val: '2.11.1',                                cls: '' },
@@ -390,6 +400,22 @@ const BUNDLES = {
       { key: 'BundleHash',  val: 'a73c9d4c36dd5ab8…',                     cls: '' },
       { key: 'SealSig',     val: 'Ed25519 · present',                     cls: 'ok' },
       { key: 'settlement',  val: 'condition=0x00  ← expected 0x01',       cls: 'bad' },
+    ],
+  },
+  real: {
+    tag: 'nanocode_durability · real',
+    note: REAL_NOTE,
+    fields: [
+      { key: 'magic',       val: 'APXB',                                  cls: '' },
+      { key: 'version',     val: '01',                                    cls: '' },
+      { key: 'session_id',  val: 'e1c2b88ed290455c…',                     cls: '' },
+      { key: 'nonce',       val: '288f7a916501b5fb…',                     cls: '' },
+      { key: 'segments',    val: '1',                                      cls: '' },
+      { key: 'packets',     val: '1',                                      cls: '' },
+      { key: 'PCR0',        val: '3d5b7153e326…',                         cls: 'ok' },
+      { key: 'BundleHash',  val: '80598fa7ba70c5d5…',                     cls: '' },
+      { key: 'SealSig',     val: 'Ed25519 · present',                     cls: 'ok' },
+      { key: 'attestation', val: 'COSE_Sign1 · root=aws.nitro-enclaves',  cls: 'ok' },
     ],
   },
 };
@@ -425,6 +451,21 @@ const STEPS_TAMPERED = [
   {step:"Step 11 Temporal Proofs",       status:"PASS", detail:"K=1 hibernate boundaries, K_tp=1 with valid TEMPORAL_PROOF"},
   {step:"Step 12 ECR",                   status:"PASS", detail:"K=1, K_tp=1 → ECR = 1/1 = 1.0000"},
 ];
+const STEPS_REAL = [
+  {step:"Step 1 Bundle Header",           status:"PASS", detail:"magic=APXB  version=01  MAJOR=1 ≤ 2  session=e1c2b88ed290455c…"},
+  {step:"Step 2 Segment Headers",         status:"PASS", detail:"segment 0: COSE_Sign1 valid  chain depth=5  root='aws.nitro-enclaves'\n  PCR0=3d5b7153e326…  PCR1=4b4d5b3661b3…  PCR2=97730d5b5eab…\n  PCRCommitment=650ce4e23fd40886…  SessionPub matches"},
+  {step:"Step 3 Bootstrap Nonce",         status:"PASS", detail:"SHA-256(doc ‖ session_id) = 288f7a916501b5fb…  matches header.nonce"},
+  {step:"Step 3.6 Attestation Timestamp", status:"SKIP", detail:"BundleHeader.CreatedAt absent — bundle predates this field"},
+  {step:"Step 4 Chain Continuity",        status:"PASS", detail:"1 packet(s) across 1 segment(s) — all hash links valid, sequences strictly monotonic"},
+  {step:"Step 5 Signatures",              status:"PASS", detail:"1/1 Ed25519 signature(s) valid"},
+  {step:"Step 6 Terminal Digest",         status:"PASS", detail:"SHA-256(1 signatures) = 828b96ea0d0b8d77…  matches BundleSeal"},
+  {step:"Step 7 Bundle Seal",             status:"PASS", detail:"BundleHash=80598fa7ba70c5d5…  SealSig valid (last-segment keypair)"},
+  {step:"Step 8 Settlement Block",        status:"SKIP", detail:"no Settlement Block in bundle — skipped"},
+  {step:"Step 9 L2 Replay",              status:"SKIP", detail:"SKIPPED — no --pty stream provided.  L2Hash is committed in packet signatures (Step 5 guarantees binding)."},
+  {step:"Step 10 Segment Boundaries",    status:"SKIP", detail:"single-segment bundle — not applicable"},
+  {step:"Step 11 Temporal Proofs",       status:"SKIP", detail:"single-segment bundle (K=0) — not applicable"},
+  {step:"Step 12 ECR",                   status:"PASS", detail:"K=0 (single-segment session) → ECR = 1.0 (vacuously)"},
+];
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const $   = id => document.getElementById(id);
@@ -444,6 +485,7 @@ function renderBundle(key) {
        <span class="bundle-val ${f.cls}">${esc(f.val)}</span>
      </div>`
   ).join('');
+  $('bundleNote').innerHTML = b.note;
 }
 
 // ── Steps rendering ──────────────────────────────────────────────────────────
@@ -511,6 +553,7 @@ function setRunning(yes) {
   running = yes;
   $('verifyCleanBtn').disabled    = yes;
   $('verifyTamperedBtn').disabled = yes;
+  $('verifyRealBtn').disabled     = yes;
 }
 
 // ── Main run ─────────────────────────────────────────────────────────────────
@@ -520,18 +563,21 @@ async function run(variant) {
   $('actionNote').textContent = 'Running 12-step APEX verification…';
   renderBundle(variant);
   renderPending();
-  const steps = variant === 'clean' ? STEPS_CLEAN : STEPS_TAMPERED;
+  const steps = variant === 'clean' ? STEPS_CLEAN : variant === 'tampered' ? STEPS_TAMPERED : STEPS_REAL;
   await delay(300);
   await renderSteps(steps, 1.0);
   $('actionNote').textContent = variant === 'clean'
     ? 'Verification complete — 10 passed, 3 skipped (simulation mode).'
-    : 'Verification complete — Step 8 failed (settlement block rejected).';
+    : variant === 'tampered'
+    ? 'Verification complete — Step 8 failed (settlement block rejected).'
+    : 'Verification complete — 8 passed, 5 skipped (real Nitro attestation, genuine COSE chain).';
   setRunning(false);
 }
 
 // ── Init ─────────────────────────────────────────────────────────────────────
 $('verifyCleanBtn').addEventListener('click',    () => run('clean'));
 $('verifyTamperedBtn').addEventListener('click', () => run('tampered'));
+$('verifyRealBtn').addEventListener('click',     () => run('real'));
 renderBundle('clean');
 </script>
 
