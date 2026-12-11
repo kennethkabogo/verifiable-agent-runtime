@@ -30,6 +30,12 @@ ENCLAVE_MEMORY ?= 512
 ENCLAVE_CPUS   ?= 2
 EIF_PATH       ?= var.eif
 
+# Gateway bearer token, baked into the image at build time via --build-arg.
+# Never set this on the command line where it lands in shell history — export
+# it from a secret store. Defaults to reading SSM Parameter Store directly so
+# the value never touches a file on disk.
+VAR_API_TOKEN  ?= $(shell aws ssm get-parameter --name /var/gateway/api-token --with-decryption --region $(AWS_DEFAULT_REGION) --query Parameter.Value --output text 2>/dev/null)
+
 # ──────────────────────────────────────────────────────────────────────────────
 .PHONY: all build build-eif create-ecr push-ecr run run-debug stop logs pcr0 run-bridge bench-enclave install-proxy install-gateway-proxy install-health-check create-alarm test clean
 
@@ -41,8 +47,9 @@ build:
 
 # 2. Build EIF (build Zig binaries natively, then package into minimal Docker image)
 build-eif:
+	@test -n "$(VAR_API_TOKEN)" || { echo "VAR_API_TOKEN is empty — set it or populate /var/gateway/api-token in SSM" >&2; exit 1; }
 	zig build -Doptimize=ReleaseSafe
-	docker build -f Dockerfile.nitro -t var-enclave:$(IMAGE_TAG) .
+	docker build -f Dockerfile.nitro --build-arg VAR_API_TOKEN=$(VAR_API_TOKEN) -t var-enclave:$(IMAGE_TAG) .
 	nitro-cli build-enclave \
 	  --docker-uri   var-enclave:$(IMAGE_TAG) \
 	  --output-file  $(EIF_PATH)

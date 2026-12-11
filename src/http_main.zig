@@ -201,11 +201,20 @@ pub fn main() !void {
     const api_token = std.posix.getenv("VAR_API_TOKEN");
     const is_loopback = std.mem.eql(u8, host, "127.0.0.1") or std.mem.eql(u8, host, "::1");
     if (api_token == null) {
+        // Real Nitro hardware always binds loopback (vsock-loopback is the only
+        // path in), so the non-loopback check below never catches a production
+        // enclave running with auth silently off. Gate on attestation reality
+        // instead: a genuine NSM-backed enclave must never fail open, no matter
+        // how it's bound.
+        if (!protocol.quote.is_simulation) {
+            std.log.err("[VAR-gateway] refusing to start on real Nitro hardware without VAR_API_TOKEN — a production enclave must not run with auth disabled", .{});
+            return error.MissingApiToken;
+        }
         if (!is_loopback) {
             std.log.err("[VAR-gateway] refusing to bind non-loopback address without VAR_API_TOKEN — set VAR_API_TOKEN or use VAR_HOST=127.0.0.1", .{});
             return error.MissingApiToken;
         }
-        std.log.warn("[VAR-gateway] VAR_API_TOKEN not set — API auth disabled (loopback only, dev mode)", .{});
+        std.log.warn("[VAR-gateway] VAR_API_TOKEN not set — API auth disabled (loopback only, simulation mode)", .{});
     }
 
     // 5b. Load compliance policy file if VAR_POLICY_PATH is set.

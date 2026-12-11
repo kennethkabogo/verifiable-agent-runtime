@@ -10,4 +10,14 @@ COPY zig-out/bin/var-bench   /usr/local/bin/var-bench
 
 ENV VAR_KMS_KEY_ARN=arn:aws:kms:us-east-1:606670635504:key/308f77f2-2556-4f66-a7d5-39c6c40508d2
 
+# VAR_API_TOKEN must never be committed — it is injected only via --build-arg
+# at image-build time (see `make build-eif`, which sources it from SSM
+# Parameter Store, not from any tracked file). The RUN check below makes a
+# missing/empty token a hard build failure: VAR-gateway itself also refuses
+# to start on real Nitro hardware without one (src/http_main.zig), but
+# failing here is cheaper than finding out after an EIF build + PCR reauth.
+ARG VAR_API_TOKEN
+RUN test -n "$VAR_API_TOKEN" || { echo "VAR_API_TOKEN build-arg is required for a production Nitro image" >&2; exit 1; }
+ENV VAR_API_TOKEN=${VAR_API_TOKEN}
+
 ENTRYPOINT ["/usr/local/bin/VAR-gateway"]
