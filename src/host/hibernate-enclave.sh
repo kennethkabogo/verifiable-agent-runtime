@@ -16,18 +16,33 @@ ID_FILE="/run/var/enclave.id"
 
 mkdir -p "$(dirname "${RESUME_STATE_FILE}")"
 
+# The gateway requires auth on every route except /health (see http_main.zig),
+# and /hibernate is no exception — fetch the same token the enclave image was
+# built with so this host-side call doesn't get a 401.
+if [ -z "${VAR_API_TOKEN:-}" ] && [ -n "${VAR_API_TOKEN_SSM_PARAM:-}" ]; then
+    VAR_API_TOKEN="$(aws ssm get-parameter \
+        --name "${VAR_API_TOKEN_SSM_PARAM}" \
+        --with-decryption \
+        --region "${AWS_DEFAULT_REGION:-us-east-1}" \
+        --query Parameter.Value --output text 2>/dev/null)"
+fi
+export VAR_API_TOKEN
+
 python3 - <<PYEOF
 import socket, json, os, sys
 
 cid  = int(os.environ.get("ENCLAVE_CID", 16))
 port = int(os.environ.get("ENCLAVE_PORT", 8765))
 out  = os.environ.get("RESUME_STATE_FILE", "/var/lib/var/resume.bin")
+token = os.environ.get("VAR_API_TOKEN", "")
+
+auth_header = f"Authorization: Bearer {token}\r\n" if token else ""
 
 try:
     s = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
     s.settimeout(15)
     s.connect((cid, port))
-    s.sendall(b"POST /hibernate HTTP/1.0\r\nContent-Length: 0\r\n\r\n")
+    s.sendall(f"POST /hibernate HTTP/1.0\r\n{auth_header}Content-Length: 0\r\n\r\n".encode())
     resp = b""
     while True:
         try:

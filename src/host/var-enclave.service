@@ -59,6 +59,10 @@ Environment=ENCLAVE_MEMORY=512
 Environment=ENCLAVE_CPUS=2
 Environment=ENCLAVE_PORT=8765
 Environment=RESUME_STATE_FILE=/var/lib/var/resume.bin
+# hibernate-enclave.sh (ExecStop) needs this to authenticate its POST
+# /hibernate call against the gateway's VAR_API_TOKEN check.
+Environment=AWS_DEFAULT_REGION=us-east-1
+Environment=VAR_API_TOKEN_SSM_PARAM=/var/gateway/api-token
 
 # Allow up to 60 s for the enclave to reach a healthy state; on a fresh boot
 # this covers the KMS Decrypt round-trip for the DEK derivation.

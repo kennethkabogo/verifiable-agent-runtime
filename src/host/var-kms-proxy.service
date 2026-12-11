@@ -16,8 +16,14 @@
 #        sudo journalctl -u var-kms-proxy -f
 #
 # IAM auth is handled by the EC2 instance role attached to the parent instance.
-# The instance role must have kms:Encrypt and kms:Decrypt on the CMK ARN used
-# by the enclave (VAR_KMS_KEY_ARN).
+# The instance role must have kms:Encrypt on the CMK ARN used by the enclave
+# (VAR_KMS_KEY_ARN). Do NOT grant kms:Decrypt here: the key's root statement
+# defers to IAM, so an unconditioned IAM grant of kms:Decrypt bypasses the
+# key policy's PCR0 condition entirely, regardless of that condition's own
+# statement (confirmed 2026-12-11). Decrypt must be authorized solely by the
+# key policy's own Allow (which names this role as Principal directly) plus
+# an explicit Deny for any non-matching attestation — see
+# infra/kms-key-policy.json.
 #
 # The CMK key policy must include the RecipientAttestation condition so only
 # the expected enclave image (matched by PCR0) can call kms:Decrypt:

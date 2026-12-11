@@ -77,6 +77,18 @@
           "kms:RecipientAttestation:PCR2": "a617112ad51c62b0c357b1ef97bb7add9fb085ffba06e1e1b72d0ce244249dca857270797fce4cbf16c9f57b074187bf"
         }
       }
+    },
+    {
+      "Sid": "DenyDecryptWithoutVerifiedEnclave",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "kms:Decrypt",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEqualsIgnoreCase": {
+          "kms:RecipientAttestation:PCR0": "2856090c98c3bc6653bec9faf90aab1be47d43ead96d66d26dece835052aaaa7b619629464be25fa1f90128eb6fc1808"
+        }
+      }
     }
   ]
 }

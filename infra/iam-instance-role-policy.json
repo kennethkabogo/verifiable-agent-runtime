@@ -2,11 +2,20 @@
   "_comment": [
     "IAM inline policy for the EC2 instance role that runs the VAR KMS proxy.",
     "",
-    "This policy grants the minimum permissions required for the proxy:",
+    "This policy grants only the non-sensitive permissions the proxy needs:",
     "  - kms:Encrypt / kms:GenerateDataKey: wrap the enclave DEK on first seal",
-    "  - kms:Decrypt: unwrap the DEK on resume (further restricted by PCR0",
-    "    attestation condition in the key policy — see kms-key-policy.json)",
     "  - kms:DescribeKey: read key metadata for health checks",
+    "",
+    "kms:Decrypt is deliberately NOT granted here. Do not add it: because the",
+    "key policy's root statement defers to IAM ('Enable IAM User Permissions'",
+    "idiom), an unconditioned IAM grant of kms:Decrypt is independently",
+    "sufficient to authorize a decrypt — it completely bypasses the PCR0",
+    "attestation condition in kms-key-policy.json's AllowDecryptOnlyFrom-",
+    "VerifiedEnclave statement, regardless of that statement's own condition.",
+    "This was a real bug found on 2026-12-11: Decrypt succeeded against",
+    "mismatched PCR0 values because of exactly this. Decrypt must be",
+    "authorized solely by the key policy, which already names this role as",
+    "Principal directly and does not need an IAM-side grant to work.",
     "",
     "Replace KEY_ARN with the full ARN of your CMK."
   ],
@@ -17,7 +26,6 @@
       "Effect": "Allow",
       "Action": [
         "kms:Encrypt",
-        "kms:Decrypt",
         "kms:GenerateDataKey",
         "kms:DescribeKey"
       ],
