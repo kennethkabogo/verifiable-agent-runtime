@@ -776,12 +776,18 @@ def step_7_bundle_seal(bundle: Bundle) -> CheckResult:
     last_pub   = last_seg.header.signing_pub
     td         = seal.terminal_digest
 
-    # Version-conditional BundleHash preimage (§8 Step 7)
+    # Version-conditional BundleHash preimage (§8 Step 7).
+    # header.version is only a dotted "X.Y.Z" string on fixtures predating
+    # PolicyHash; the live gateway emits a short non-semver code (e.g. "01")
+    # and has hashed PolicyHash in unconditionally since its first release
+    # (src/runtime/shell.zig's sealBundle has no version branch at all), so
+    # a version string that doesn't parse as dotted semver must default to
+    # "current" (include PolicyHash), not to the pre-2.10 legacy format.
     try:
         ver_str = bundle.segments[0].header.version.lstrip("0") or "0"
         minor   = int(ver_str.split(".")[1])
     except (ValueError, IndexError, AttributeError):
-        minor = 0
+        minor = 10
 
     bundle_magic = bundle.segments[0].header.magic.encode()
     if minor >= 10:

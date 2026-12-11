@@ -10,3 +10,5 @@ __pycache__
 *.pyc
 infra/*.json
 scratchpad
+zk/target
+.venv-marketplace
