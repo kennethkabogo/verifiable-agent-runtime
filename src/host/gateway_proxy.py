@@ -8,6 +8,9 @@ unattended under systemd rather than by hand over an SSH tunnel:
   - connection accept/close events logged (journald via stdout)
   - bounded concurrent connections so an unattended process can't be driven
     into unbounded thread growth
+  - idle timeout on both directions of each connection, so a client that
+    connects and sends nothing (or stops reading mid-response) can't hold a
+    connection slot indefinitely
   - clean SIGTERM/SIGINT shutdown
 
 This does not implement its own authentication. Binds 127.0.0.1 only — it is
@@ -42,6 +45,8 @@ def _pipe(src: socket.socket, dst: socket.socket) -> None:
             if not data:
                 break
             dst.sendall(data)
+    except socket.timeout:
+        _log("idle timeout, closing connection")
     except OSError:
         pass
     finally:
@@ -55,12 +60,19 @@ def _pipe(src: socket.socket, dst: socket.socket) -> None:
             pass
 
 
-def _handle(client: socket.socket, addr, vsock_cid: int, vsock_port: int) -> None:
+def _handle(client: socket.socket, addr, vsock_cid: int, vsock_port: int, idle_timeout: float) -> None:
     global _active
     start = time.monotonic()
     enclave = None
     try:
+        # Bounds every blocking recv/sendall on both sockets, in both pipe
+        # directions, to idle_timeout. A client that connects and sends
+        # nothing (or stops reading mid-response) no longer holds a slot
+        # forever -- each stalled direction times out and tears the whole
+        # connection down instead.
+        client.settimeout(idle_timeout)
         enclave = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
+        enclave.settimeout(idle_timeout)
         enclave.connect((vsock_cid, vsock_port))
         t = threading.Thread(target=_pipe, args=(enclave, client), daemon=True)
         t.start()
@@ -82,6 +94,10 @@ def main() -> None:
     parser.add_argument("--vsock-cid", type=int, default=16, metavar="CID")
     parser.add_argument("--vsock-port", type=int, default=8765, metavar="PORT")
     parser.add_argument("--max-conns", type=int, default=64, metavar="N")
+    parser.add_argument(
+        "--idle-timeout", type=float, default=60.0, metavar="SECONDS",
+        help="close a connection if neither side sends data for this long",
+    )
     args = parser.parse_args()
 
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -121,7 +137,7 @@ def main() -> None:
         _log(f"accepted {addr[0]}:{addr[1]} (active={_active})")
         threading.Thread(
             target=_handle,
-            args=(client, addr, args.vsock_cid, args.vsock_port),
+            args=(client, addr, args.vsock_cid, args.vsock_port, args.idle_timeout),
             daemon=True,
         ).start()
 
