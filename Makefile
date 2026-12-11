@@ -172,10 +172,8 @@ install-cloudflared:
 	  sudo install -m 0755 "$$tmp/cloudflared" /usr/local/bin/cloudflared && \
 	  rm -rf "$$tmp"
 	sudo useradd --system --no-create-home var-cloudflared 2>/dev/null || true
-	sudo mkdir -p /etc/cloudflared
-	echo "TUNNEL_TOKEN=$(CLOUDFLARE_TUNNEL_TOKEN)" | sudo tee /etc/cloudflared/tunnel.env > /dev/null
-	sudo chown var-cloudflared:var-cloudflared /etc/cloudflared/tunnel.env
-	sudo chmod 600 /etc/cloudflared/tunnel.env
+	sudo install -d -m 0755 /etc/cloudflared
+	@sudo sh -c 'umask 077; printf "TUNNEL_TOKEN=%s\n" "$$(aws ssm get-parameter --name /var/gateway/cloudflare-tunnel-token --with-decryption --region $(AWS_DEFAULT_REGION) --query Parameter.Value --output text)" > /etc/cloudflared/tunnel.env'
 	sudo cp src/host/var-cloudflared.service /etc/systemd/system/
 	sudo systemctl daemon-reload
 	sudo systemctl enable --now var-cloudflared
