@@ -82,7 +82,7 @@
       "Sid": "DenyDecryptWithoutVerifiedEnclave",
       "Effect": "Deny",
       "Principal": "*",
-      "Action": "kms:Decrypt",
+      "Action": ["kms:Decrypt", "kms:ReEncryptFrom"],
       "Resource": "*",
       "Condition": {
         "StringNotEqualsIgnoreCase": {
