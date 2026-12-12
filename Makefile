@@ -64,15 +64,19 @@ CLOUDFLARED_SHA256_arm64 ?= 113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b5
 all: build
 
 # 1. Build Zig binaries
+#    -Dwith-ghostty=false skips the optional high-fidelity VT dependency
+#    (ghostty-vt, and its own transitive deps vaxis/zigimg/uucode) — it's
+#    irrelevant to VAR-gateway/VAR's enclave use and not worth the extra
+#    fetches; matches the same flag the generic Dockerfile already uses.
 build:
-	zig build -Doptimize=ReleaseSafe
+	zig build -Doptimize=ReleaseSafe -Dwith-ghostty=false
 
 # 2. Build EIF (build Zig binaries natively, then package into minimal Docker image)
 #    VAR_API_TOKEN is no longer baked in here — see `make provision-api-token`:
 #    the enclave fetches and decrypts it from the KMS proxy at boot instead,
 #    so rotating the token never requires rebuilding the EIF.
 build-eif:
-	zig build -Doptimize=ReleaseSafe
+	zig build -Doptimize=ReleaseSafe -Dwith-ghostty=false
 	docker build -f Dockerfile.nitro -t var-enclave:$(IMAGE_TAG) .
 	nitro-cli build-enclave \
 	  --docker-uri   var-enclave:$(IMAGE_TAG) \
