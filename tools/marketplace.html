@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VAR — Agent Marketplace</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230A0A0A'/%3E%3Cpolyline points='5,7 16,26 27,7' stroke='%23C8963A' stroke-width='4.5' stroke-linecap='square' stroke-linejoin='miter' fill='none'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg:            #090C15;
+    --surface:       #0D1020;
+    --border:        #1C2038;
+    --accent:        #00C87A;
+    --accent-dim:    rgba(0,200,122,0.07);
+    --accent-border: rgba(0,200,122,0.22);
+    --amber:         #C8963A;
+    --amber-dim:     rgba(200,150,58,0.08);
+    --amber-border:  rgba(200,150,58,0.25);
+    --red:           #FF4F4F;
+    --red-dim:       rgba(255,79,79,0.08);
+    --red-border:    rgba(255,79,79,0.25);
+    --text:          #E4E7F0;
+    --text-dim:      #6A7090;
+    --text-ghost:    #2C3050;
+    --mono: "SF Mono","Menlo","Cascadia Code","Consolas",monospace;
+    --sans: -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh}
+
+  .header{
+    position:sticky;top:0;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:.75rem 1.5rem;
+    border-bottom:1px solid var(--border);
+    background:rgba(9,12,21,.96);
+    backdrop-filter:blur(12px);
+  }
+  .brand{display:flex;align-items:center;gap:.55rem}
+  .brand-text{font-family:var(--mono);font-size:11px;color:var(--accent);letter-spacing:.16em;text-transform:uppercase}
+  .brand-text em{color:var(--text-dim);font-style:normal}
+  .conn-badge{
+    font-family:var(--mono);font-size:9.5px;
+    padding:3px 9px;border-radius:4px;
+    border:1px solid var(--border);color:var(--text-dim);
+  }
+  .conn-badge.ok {color:var(--accent);border-color:var(--accent-border);background:var(--accent-dim)}
+  .conn-badge.err{color:var(--red);  border-color:var(--red-border);   background:var(--red-dim)}
+
+  .page{max-width:1180px;margin:0 auto;padding:1.75rem 1.25rem 6rem}
+
+  .page-title{font-size:1.1rem;font-weight:600;margin-bottom:.15rem}
+  .page-sub{font-family:var(--mono);font-size:11px;color:var(--text-dim);margin-bottom:1.5rem}
+  .page-sub b{color:var(--text)}
+
+  .grid{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+    gap:.75rem;margin-bottom:1.5rem;
+  }
+  .card{
+    border:1px solid var(--border);border-radius:8px;
+    background:var(--surface);padding:.9rem 1rem;
+    display:flex;flex-direction:column;gap:.5rem;
+    transition:border-color .15s;
+  }
+  .card.selected{border-color:var(--accent-border);background:var(--accent-dim)}
+  .card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem}
+  .card-name{font-weight:600;font-size:.9rem}
+  .card-id{font-family:var(--mono);font-size:9px;color:var(--text-dim)}
+  .card-desc{font-size:.78rem;color:var(--text-dim);line-height:1.4;
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .badges{display:flex;gap:.35rem;flex-wrap:wrap}
+  .badge{
+    font-family:var(--mono);font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;
+    padding:2px 7px;border-radius:4px;border:1px solid var(--border);color:var(--text-dim);
+  }
+  .badge.x402{color:var(--accent);border-color:var(--accent-border);background:var(--accent-dim)}
+  .badge.malformed{color:var(--red);border-color:var(--red-border);background:var(--red-dim)}
+  .badge.wallet{color:var(--amber);border-color:var(--amber-border);background:var(--amber-dim)}
+  .card-select{
+    font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.06em;
+    padding:.4rem .6rem;border-radius:5px;border:1px solid var(--border);
+    background:transparent;color:var(--text-dim);cursor:pointer;text-transform:uppercase;
+  }
+  .card-select:hover:not(:disabled){border-color:var(--accent-border);color:var(--accent)}
+  .card-select:disabled{opacity:.35;cursor:not-allowed}
+  .card.selected .card-select{color:var(--accent);border-color:var(--accent-border)}
+
+  .compare-bar{
+    position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;
+    gap:1rem;padding:.75rem 1rem;border:1px solid var(--border);border-radius:8px;
+    background:rgba(13,16,32,.97);backdrop-filter:blur(10px);margin-top:1rem;
+  }
+  .compare-bar span{font-family:var(--mono);font-size:10.5px;color:var(--text-dim)}
+  .compare-btn{
+    font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.08em;
+    padding:.5rem 1.2rem;border-radius:5px;border:1px solid transparent;
+    background:var(--accent);color:#041510;cursor:pointer;text-transform:uppercase;
+  }
+  .compare-btn:disabled{opacity:.3;cursor:not-allowed;background:var(--border);color:var(--text-dim)}
+
+  .compare-view{margin-top:2rem;display:none}
+  .compare-view.open{display:block}
+  .compare-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem}
+  .compare-title{font-family:var(--mono);font-size:11px;color:var(--text-dim);letter-spacing:.14em;text-transform:uppercase}
+  .close-compare{background:none;border:none;color:var(--text-dim);cursor:pointer;font-family:var(--mono);font-size:11px}
+
+  .compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:.75rem}
+  .panel{border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--surface)}
+  .panel-head{padding:.7rem .9rem;border-bottom:1px solid var(--border)}
+  .panel-name{font-weight:600;font-size:.95rem}
+  .panel-id{font-family:var(--mono);font-size:9px;color:var(--text-dim)}
+  .panel-body{padding:.85rem .9rem;display:flex;flex-direction:column;gap:.65rem}
+  .field-label{font-family:var(--mono);font-size:8.5px;color:var(--text-dim);letter-spacing:.1em;text-transform:uppercase;margin-bottom:2px}
+  .field-value{font-size:.8rem;line-height:1.45;word-break:break-word}
+  .field-value.mono{font-family:var(--mono);font-size:.72rem;color:var(--text-dim);word-break:break-all}
+
+  .verify-box{border:1px dashed var(--border);border-radius:6px;padding:.7rem .8rem}
+  .verify-btn{
+    width:100%;font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.06em;
+    padding:.5rem;border-radius:5px;border:1px solid var(--amber-border);
+    background:var(--amber-dim);color:var(--amber);cursor:pointer;text-transform:uppercase;
+  }
+  .verify-btn:hover:not(:disabled){filter:brightness(1.15)}
+  .verify-btn:disabled{opacity:.5;cursor:wait}
+  .verify-result{margin-top:.6rem;display:flex;flex-direction:column;gap:.45rem}
+  .verify-pass{
+    display:flex;align-items:center;gap:.4rem;font-family:var(--mono);font-size:10px;
+    color:var(--accent);letter-spacing:.06em;text-transform:uppercase;
+  }
+  .verify-fail{font-family:var(--mono);font-size:10px;color:var(--red)}
+  .hash-row{display:flex;flex-direction:column;gap:1px}
+  .hash-row .field-label{margin-bottom:1px}
+
+  .loading{font-family:var(--mono);font-size:11px;color:var(--text-dim);padding:2rem;text-align:center}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="brand">
+    <span class="brand-text">VAR <em>// agent marketplace</em></span>
+  </div>
+  <span class="conn-badge" id="connBadge">connecting…</span>
+</div>
+
+<div class="page">
+  <div class="page-title">Browse ERC-8004 agents</div>
+  <div class="page-sub" id="pageSub">Reading the Identity Registry on BNB Smart Chain (live, mainnet) — <b>onchain identity</b>, not vouched-for behavior.</div>
+
+  <div class="grid" id="grid">
+    <div class="loading">Loading agents from the registry…</div>
+  </div>
+
+  <div class="compare-bar" id="compareBar" style="display:none">
+    <span id="compareCount">0 selected</span>
+    <button class="compare-btn" id="compareBtn" disabled>Compare</button>
+  </div>
+
+  <div class="compare-view" id="compareView">
+    <div class="compare-header">
+      <span class="compare-title">Compare</span>
+      <button class="close-compare" id="closeCompare">Close ✕</button>
+    </div>
+    <div class="compare-grid" id="compareGrid"></div>
+  </div>
+</div>
+
+<script>
+const selected = new Set();
+let agentsById = {};
+
+async function loadAgents() {
+  const badge = document.getElementById('connBadge');
+  try {
+    const res = await fetch('/api/agents?start=1&count=60');
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'registry read failed');
+    badge.textContent = 'gateway connected';
+    badge.className = 'conn-badge ok';
+    renderGrid(data.agents);
+  } catch (err) {
+    badge.textContent = 'error';
+    badge.className = 'conn-badge err';
+    document.getElementById('grid').innerHTML =
+      `<div class="loading">Failed to load registry: ${escapeHtml(String(err))}</div>`;
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderGrid(agents) {
+  agentsById = {};
+  const grid = document.getElementById('grid');
+  if (!agents.length) {
+    grid.innerHTML = '<div class="loading">No agents found in this id range.</div>';
+    return;
+  }
+  grid.innerHTML = '';
+  for (const agent of agents) {
+    agentsById[agent.agent_id] = agent;
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.id = agent.agent_id;
+
+    const badges = [];
+    if (agent.malformed) {
+      badges.push('<span class="badge malformed">malformed metadata</span>');
+    } else {
+      if (agent.x402_support) badges.push('<span class="badge x402">x402</span>');
+      if (agent.wallet) badges.push('<span class="badge wallet">wallet linked</span>');
+    }
+
+    const name = agent.malformed ? `Agent #${agent.agent_id}` : (agent.name || `Agent #${agent.agent_id}`);
+    const desc = agent.malformed
+      ? `tokenURI() did not decode as ERC-8004 metadata — raw: ${escapeHtml((agent.raw || '').slice(0, 120))}`
+      : escapeHtml(agent.description || '(no description)');
+
+    card.innerHTML = `
+      <div class="card-top">
+        <div>
+          <div class="card-name">${escapeHtml(name)}</div>
+          <div class="card-id">#${agent.agent_id}</div>
+        </div>
+        <button class="card-select">select</button>
+      </div>
+      <div class="card-desc">${desc}</div>
+      <div class="badges">${badges.join('')}</div>
+    `;
+
+    card.querySelector('.card-select').addEventListener('click', () => toggleSelect(agent.agent_id, card));
+    grid.appendChild(card);
+  }
+}
+
+function toggleSelect(id, card) {
+  if (selected.has(id)) {
+    selected.delete(id);
+    card.classList.remove('selected');
+    card.querySelector('.card-select').textContent = 'select';
+  } else {
+    if (selected.size >= 3) return;
+    selected.add(id);
+    card.classList.add('selected');
+    card.querySelector('.card-select').textContent = 'selected';
+  }
+  updateCompareBar();
+}
+
+function updateCompareBar() {
+  const bar = document.getElementById('compareBar');
+  const count = document.getElementById('compareCount');
+  const btn = document.getElementById('compareBtn');
+  bar.style.display = selected.size ? 'flex' : 'none';
+  count.textContent = `${selected.size} selected (max 3)`;
+  btn.disabled = selected.size === 0;
+
+  document.querySelectorAll('.card').forEach(card => {
+    const isSel = selected.has(Number(card.dataset.id));
+    const btn2 = card.querySelector('.card-select');
+    if (!isSel) btn2.disabled = selected.size >= 3;
+  });
+}
+
+document.getElementById('compareBtn').addEventListener('click', () => {
+  renderCompare([...selected]);
+  document.getElementById('compareView').classList.add('open');
+  document.getElementById('compareView').scrollIntoView({behavior: 'smooth'});
+});
+
+document.getElementById('closeCompare').addEventListener('click', () => {
+  document.getElementById('compareView').classList.remove('open');
+});
+
+function renderCompare(ids) {
+  const grid = document.getElementById('compareGrid');
+  grid.innerHTML = '';
+  for (const id of ids) {
+    const agent = agentsById[id];
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+
+    const name = agent.malformed ? `Agent #${id}` : (agent.name || `Agent #${id}`);
+    const desc = agent.malformed
+      ? `Raw tokenURI (not valid ERC-8004 metadata): ${escapeHtml(agent.raw || '')}`
+      : escapeHtml(agent.description || '(no description)');
+
+    panel.innerHTML = `
+      <div class="panel-head">
+        <div class="panel-name">${escapeHtml(name)}</div>
+        <div class="panel-id">#${id} · ERC-8004 Identity Registry</div>
+      </div>
+      <div class="panel-body">
+        <div>
+          <div class="field-label">Description (onchain, self-reported)</div>
+          <div class="field-value">${desc}</div>
+        </div>
+        ${agent.wallet ? `
+        <div>
+          <div class="field-label">Agent wallet</div>
+          <div class="field-value mono">${escapeHtml(agent.wallet)}</div>
+        </div>` : ''}
+        ${!agent.malformed ? `
+        <div>
+          <div class="field-label">x402 support</div>
+          <div class="field-value">${agent.x402_support ? 'yes' : 'no'}</div>
+        </div>` : ''}
+        <div class="verify-box" id="verify-${id}">
+          ${agent.wallet
+            ? `<button class="verify-btn" onclick="runVerify(${id})">Verify with VAR</button>`
+            : `<div class="field-label">VAR verification</div><div class="field-value" style="color:var(--text-dim)">No resolvable wallet in this agent's metadata — nothing to attest against.</div>`}
+        </div>
+      </div>
+    `;
+    grid.appendChild(panel);
+  }
+}
+
+async function runVerify(id) {
+  const box = document.getElementById(`verify-${id}`);
+  const btn = box.querySelector('.verify-btn');
+  btn.disabled = true;
+  btn.textContent = 'checking live chain data + attesting…';
+  try {
+    const res = await fetch(`/api/agents/${id}/verify`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'verify failed');
+    if (!data.verified) {
+      box.innerHTML = `<div class="verify-fail">Not verified: ${escapeHtml(data.reason || 'unknown')}</div>`;
+      return;
+    }
+    const ev = data.evidence || {};
+    const at = data.attestation || {};
+    const chk = data.check || {};
+    box.innerHTML = `
+      <div class="verify-pass">✓ VAR-attested execution evidence</div>
+      <div class="field-value" style="color:var(--text-dim)">
+        Live check: ${chk.balance_bnb} BNB, nonce ${chk.nonce}, block ${chk.block}
+      </div>
+      <div class="verify-result">
+        <div class="hash-row"><div class="field-label">Stream hash (L1)</div><div class="field-value mono">${escapeHtml(ev.stream || 'n/a')}</div></div>
+        <div class="hash-row"><div class="field-label">Signature</div><div class="field-value mono">${escapeHtml((ev.sig || 'n/a').slice(0, 48))}…</div></div>
+        <div class="hash-row"><div class="field-label">Attestation PCR0</div><div class="field-value mono">${escapeHtml((at.pcr0 || 'n/a').slice(0, 32))}…</div></div>
+      </div>
+    `;
+  } catch (err) {
+    box.innerHTML = `<div class="verify-fail">Verification failed: ${escapeHtml(String(err))}</div>`;
+  }
+}
+
+loadAgents();
+</script>
+</body>
+</html>

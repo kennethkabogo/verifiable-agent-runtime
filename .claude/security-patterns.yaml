@@ -1,0 +1,65 @@
+patterns:
+  # --- Key material leakage ---
+  - rule_name: private_key_log
+    regex: "log.*priv|print.*priv|debug.*keypair|logger.*secret"
+    paths: ["**/*.zig", "**/*.py"]
+    reminder: "Potential private key material in log/print call. Ed25519 secret bytes must never be logged."
+
+  - rule_name: hardcoded_hex_key
+    regex: "[0-9a-fA-F]{64,128}"
+    paths: ["**/*.py", "**/*.zig"]
+    exclude_paths: ["**/test*", "**/*_test*", "**/spec/**"]
+    reminder: "Long hex literal outside test files may be a hardcoded key or secret. Load from the enclave keystore instead."
+
+  # --- Unsafe crypto ---
+  - rule_name: md5_sha1_usage
+    substrings: ["hashlib.md5", "hashlib.sha1", "Md5", "Sha1Hash"]
+    reminder: "MD5/SHA-1 are broken for security purposes. VAR uses SHA-256 (std.crypto.hash.sha2.Sha256 / hashlib.sha256)."
+
+  - rule_name: python_random_for_crypto
+    substrings: ["random.random(", "random.randint(", "random.choice("]
+    paths: ["**/*.py"]
+    reminder: "stdlib random is not cryptographically secure. Use os.urandom() or secrets module for any key/nonce/token generation."
+
+  # --- Secret zeroing ---
+  - rule_name: missing_secure_zero
+    regex: "var.*dek|var.*key_bytes|var.*secret"
+    paths: ["**/*.zig"]
+    reminder: "Stack buffers holding key material must call secureZero() on all exit paths. Check src/runtime/rsa.zig for the pattern."
+
+  # --- Shell / code injection ---
+  - rule_name: python_shell_injection
+    substrings: ["subprocess.run(", "subprocess.call(", "os.system(", "os.popen("]
+    paths: ["**/*.py"]
+    reminder: "Shell call detected. Ensure shell=False and inputs are never interpolated from untrusted agent output."
+
+  - rule_name: python_eval
+    substrings: ["eval(", "exec("]
+    paths: ["**/*.py"]
+    reminder: "eval/exec with agent-generated content is a code injection vector."
+
+  - rule_name: python_pickle
+    substrings: ["pickle.loads(", "pickle.load("]
+    paths: ["**/*.py"]
+    reminder: "pickle.loads on untrusted data allows arbitrary code execution. Use JSON or CBOR instead."
+
+  # --- Attestation integrity ---
+  - rule_name: pcr_hardcoded
+    regex: "pcr[0-9]\\s*=\\s*[\"'][0-9a-fA-F]{64}"
+    paths: ["**/*.py", "**/*.zig"]
+    exclude_paths: ["**/test*", "**/*_test*"]
+    reminder: "Hardcoded PCR value outside tests bypasses attestation verification. Fetch from the attestation document."
+
+  - rule_name: skip_attestation_verify
+    substrings: ["verify=False", "skip_verify", "no_verify_attestation"]
+    paths: ["**/*.py"]
+    reminder: "Attestation verification must not be bypassed in non-test code. This breaks the VAR trust model."
+
+  # --- AWS / cloud credentials ---
+  - rule_name: aws_key_id
+    substrings: ["AKIA", "ASIA"]
+    reminder: "AWS access key ID detected. Use IAM roles / instance profiles, not hardcoded credentials."
+
+  - rule_name: generic_secret_prefix
+    substrings: ["sk_live_", "sk_test_", "ghp_", "xoxb-"]
+    reminder: "Hardcoded API token. Load from environment variable or AWS Secrets Manager."

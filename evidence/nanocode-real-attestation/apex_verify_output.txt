@@ -1,0 +1,38 @@
+
+  [1mAPEX Evidence Verifier  —  spec v2.7.0[0m
+  Session  : e1c2b88ed290455ca34205732125d7eb
+  Segments : 1
+  Packets  : 1
+
+  [[32mPASS[0m] Step 1 Bundle Header
+          magic=APXB  version=01  MAJOR=1 ≤ 2  session=e1c2b88ed290455c…
+  [[32mPASS[0m] Step 2 Segment Headers
+          segment 0: COSE_Sign1 valid  chain depth=5  root='aws.nitro-enclaves'
+            PCR0=3d5b7153e326…  PCR1=4b4d5b3661b3…  PCR2=97730d5b5eab…
+            PCRCommitment=650ce4e23fd40886…  SessionPub matches
+  [[32mPASS[0m] Step 3 Bootstrap Nonce
+          SHA-256(doc ‖ session_id) = 288f7a916501b5fb…  matches header.nonce
+  [[33mSKIP[0m] Step 3.6 Attestation Timestamp
+          BundleHeader.CreatedAt absent — bundle predates this field
+  [[32mPASS[0m] Step 4 Chain Continuity
+          1 packet(s) across 1 segment(s) — all hash links valid, sequences strictly monotonic
+  [[32mPASS[0m] Step 5 Signatures
+          1/1 Ed25519 signature(s) valid
+  [[32mPASS[0m] Step 6 Terminal Digest
+          SHA-256(1 signatures) = 828b96ea0d0b8d77…  matches BundleSeal
+  [[32mPASS[0m] Step 7 Bundle Seal
+          BundleHash=80598fa7ba70c5d5…  SealSig valid (last-segment keypair)
+  [[33mSKIP[0m] Step 8 Settlement Block
+          no Settlement Block in bundle — skipped
+  [[33mSKIP[0m] Step 9 L2 Replay
+          SKIPPED — no --pty stream provided.  L2Hash is committed in packet signatures (Step 5 guarantees binding).
+  [[33mSKIP[0m] Step 10 Segment Boundaries
+          single-segment bundle — not applicable
+  [[33mSKIP[0m] Step 11 Temporal Proofs
+          single-segment bundle (K=0) — not applicable
+  [[32mPASS[0m] Step 12 ECR
+          K=0 (single-segment session) → ECR = 1.0 (vacuously)
+
+  ECR   : 1.0000
+  RESULT: [32m[1mPASS[0m
+
