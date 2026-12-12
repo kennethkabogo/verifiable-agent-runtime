@@ -44,7 +44,7 @@ trust, keep the resulting file offline (e.g. a password manager), and bake
 only the printed public key hex into Dockerfile.nitro's
 VAR_API_TOKEN_SIGN_PUBKEY. It only needs to exist wherever you run --seal.
 
-Requires: pip install boto3 cryptography
+Requires: pip install cryptography (for --genkey); pip install boto3 cryptography (for --seal)
 
 Usage:
   # One-time: generate the signing keypair (run this yourself, not via an
@@ -71,15 +71,19 @@ import stat
 import struct
 import sys
 
-import boto3
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+# boto3 is only needed for --seal (KMS/SSM calls), not --genkey, so it's
+# imported lazily at each use site below rather than at module load — this
+# keeps `--genkey` runnable with just `pip install cryptography`.
 
 SIGNATURE_LEN = 64
 
 
 def _read_token(args) -> bytes:
     if args.token_ssm_param:
+        import boto3
         ssm = boto3.client("ssm", region_name=args.region)
         resp = ssm.get_parameter(Name=args.token_ssm_param, WithDecryption=True)
         return resp["Parameter"]["Value"].encode()
@@ -182,6 +186,8 @@ def main():
     token = _read_token(args)
     signature = signing_key.sign(token)
     payload = signature + token  # matches fetchProxyApiToken's verify-then-split in http_main.zig
+
+    import boto3
 
     kms = boto3.client("kms", region_name=args.region)
     blob = seal_bytes(kms, args.key_id, payload)

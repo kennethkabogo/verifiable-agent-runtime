@@ -31,6 +31,6 @@ ENV VAR_KMS_KEY_ARN=arn:aws:kms:us-east-1:606670635504:key/308f77f2-2556-4f66-a7
 # transcript or log — and replace the placeholder below with the printed
 # public key hex. It's stable across token rotations; only re-bake it (and
 # rebuild, re-authorizing the new PCR0) if the signing key itself rotates.
-ENV VAR_API_TOKEN_SIGN_PUBKEY=REPLACE_WITH_PUBLIC_KEY_HEX_FROM_GENKEY
+ENV VAR_API_TOKEN_SIGN_PUBKEY=ddb081d1ebfd1f8999b6ed90ea1c09fafa7aaf96e92523d9c386e81858024bd6
 
 ENTRYPOINT ["/usr/local/bin/VAR-gateway"]
