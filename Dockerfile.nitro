@@ -18,5 +18,19 @@ ENV VAR_KMS_KEY_ARN=arn:aws:kms:us-east-1:606670635504:key/308f77f2-2556-4f66-a7
 # token gets into SSM. VAR-gateway still refuses to start on real Nitro
 # hardware if no token is available from either the proxy or the
 # VAR_API_TOKEN env var (src/http_main.zig) — it never fails open.
+#
+# kms:Decrypt is gated on PCR0 attestation only — not on who produced the
+# ciphertext — and the EC2 instance role also has kms:Encrypt (for
+# resume-state sealing), so a compromised host could otherwise mint its own
+# "valid" sealed token. VAR_API_TOKEN_SIGN_PUBKEY closes that: the token's
+# signature is verified against this key before it's trusted at all, and
+# only the offline-held private half (never on the host, never in this
+# repo) can produce a signature that passes. Generate the keypair once with
+# `python3 tools/seal_api_token.py --genkey <path>` — run that yourself, not
+# through an agent or CI, since the private key must never appear in a
+# transcript or log — and replace the placeholder below with the printed
+# public key hex. It's stable across token rotations; only re-bake it (and
+# rebuild, re-authorizing the new PCR0) if the signing key itself rotates.
+ENV VAR_API_TOKEN_SIGN_PUBKEY=REPLACE_WITH_PUBLIC_KEY_HEX_FROM_GENKEY
 
 ENTRYPOINT ["/usr/local/bin/VAR-gateway"]

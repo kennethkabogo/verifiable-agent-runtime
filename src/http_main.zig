@@ -12,6 +12,7 @@
 ///   VAR_PORT=9000 ./zig-out/bin/VAR-gateway
 ///
 const std = @import("std");
+const Ed25519 = std.crypto.sign.Ed25519;
 const SecureVault = @import("runtime/vault.zig").SecureVault;
 const SecureLogger = @import("runtime/shell.zig").SecureLogger;
 const ProtocolHandler = @import("runtime/protocol.zig").ProtocolHandler;
@@ -94,7 +95,7 @@ fn fetchProxyResumeState(allocator: std.mem.Allocator) ?[]u8 {
     return out;
 }
 
-/// Fetch and decrypt VAR_API_TOKEN from the KMS proxy at startup.
+/// Fetch, decrypt, and verify VAR_API_TOKEN from the KMS proxy at startup.
 ///
 /// Mirrors fetchProxyResumeState's delivery mechanism (VARService.* over the
 /// same vsock/KMS-proxy channel) but for the gateway's own bearer token
@@ -107,10 +108,23 @@ fn fetchProxyResumeState(allocator: std.mem.Allocator) ?[]u8 {
 /// not an image rebuild (no PCR0 change, no re-entry in
 /// authorized-pcr-values.json).
 ///
+/// kms:Decrypt is gated on PCR0 attestation, not on who produced the
+/// ciphertext — and kms:Encrypt on this key is also granted to the EC2
+/// instance role (for resume-state sealing), so decryptability alone does
+/// NOT prove the blob came from the trusted provisioner rather than the
+/// host itself minting its own. The unsealed payload is therefore
+/// signature || token, and this function verifies the Ed25519 signature
+/// against VAR_API_TOKEN_SIGN_PUBKEY (baked into the EIF, stable across
+/// rotations — only its offline-held private half ever signs tokens, via
+/// tools/seal_api_token.py) before trusting the token at all. A present
+/// but invalid or unverifiable blob is treated the same as no blob: this
+/// must never silently downgrade to accepting an unsigned token.
+///
 /// Returns an allocated byte slice (caller must secureZero + free) or null if:
 ///   • the proxy is not running (connection refused)
 ///   • the proxy has no sealed token provisioned (empty TokenCiphertext field)
 ///   • any parse, decode, or decrypt error occurs
+///   • the signature does not verify against VAR_API_TOKEN_SIGN_PUBKEY
 /// Null means "fall back to the VAR_API_TOKEN env var" — not an error, so the
 /// plain-Docker/simulation dev path (QUICKSTART Option B) keeps working.
 fn fetchProxyApiToken(allocator: std.mem.Allocator) ?[]u8 {
@@ -170,10 +184,45 @@ fn fetchProxyApiToken(allocator: std.mem.Allocator) ?[]u8 {
     }
     dec.decode(ciphertext, b64) catch return null;
 
-    return sealed_state.unsealBytes(allocator, ciphertext) catch |err| {
+    const payload = sealed_state.unsealBytes(allocator, ciphertext) catch |err| {
         std.log.err("[VAR-gateway] API token unseal failed: {}", .{err});
         return null;
     };
+    defer {
+        std.crypto.secureZero(u8, payload);
+        allocator.free(payload);
+    }
+
+    if (payload.len <= Ed25519.Signature.encoded_length) {
+        std.log.err("[VAR-gateway] API token payload too short to contain a signature ({d} bytes) — refusing to trust it", .{payload.len});
+        return null;
+    }
+
+    const pubkey_hex = std.posix.getenv("VAR_API_TOKEN_SIGN_PUBKEY") orelse {
+        std.log.err("[VAR-gateway] VAR_API_TOKEN_SIGN_PUBKEY not set — cannot verify the fetched token, refusing to trust it", .{});
+        return null;
+    };
+    var pubkey_bytes: [Ed25519.PublicKey.encoded_length]u8 = undefined;
+    _ = std.fmt.hexToBytes(&pubkey_bytes, pubkey_hex) catch {
+        std.log.err("[VAR-gateway] VAR_API_TOKEN_SIGN_PUBKEY is not valid hex", .{});
+        return null;
+    };
+    const pubkey = Ed25519.PublicKey.fromBytes(pubkey_bytes) catch {
+        std.log.err("[VAR-gateway] VAR_API_TOKEN_SIGN_PUBKEY is not a valid Ed25519 public key", .{});
+        return null;
+    };
+
+    var sig_bytes: [Ed25519.Signature.encoded_length]u8 = undefined;
+    @memcpy(&sig_bytes, payload[0..Ed25519.Signature.encoded_length]);
+    const sig = Ed25519.Signature.fromBytes(sig_bytes);
+    const token = payload[Ed25519.Signature.encoded_length..];
+
+    sig.verify(token, pubkey) catch {
+        std.log.err("[VAR-gateway] API token signature verification FAILED — refusing to trust this token (possible forged or stale blob from an untrusted host)", .{});
+        return null;
+    };
+
+    return allocator.dupe(u8, token) catch null;
 }
 
 /// Signal handler: requests a clean shutdown so the serve loop exits on the

@@ -142,11 +142,27 @@ aws kms put-key-policy \
 
 VAR_API_TOKEN is not baked into the EIF — the enclave fetches and decrypts
 it from the KMS proxy at boot (see `fetchProxyApiToken` in `src/http_main.zig`),
-so rotating it later is an SSM update, not a rebuild. Seal it once (or on
-rotation), from a plaintext token already in SSM at `/var/gateway/api-token`:
+so rotating it later is an SSM update, not a rebuild.
+
+Because the KMS key's Decrypt gate only checks PCR0 — not who produced the
+ciphertext — and the host's own IAM role also has `kms:Encrypt` (for
+resume-state sealing), every sealed token is signed with an offline Ed25519
+key so the enclave can tell a legitimate token from one a compromised host
+minted itself. Generate that signing keypair once, **in your own terminal,
+not through an agent or CI** (the private key must never appear in a
+transcript or log):
 
 ```bash
-make provision-api-token
+make gen-token-signing-key VAR_TOKEN_SIGNING_KEY_FILE=~/var-token-signing-key.bin
+# Prints a public key hex — bake it into Dockerfile.nitro's
+# VAR_API_TOKEN_SIGN_PUBKEY before the next `make build-eif`.
+```
+
+Then seal the token itself (run once, or on every rotation), from a
+plaintext token already in SSM at `/var/gateway/api-token`:
+
+```bash
+make provision-api-token VAR_TOKEN_SIGNING_KEY_FILE=~/var-token-signing-key.bin
 ```
 
 ### 4. Install the host-side proxy
@@ -176,6 +192,7 @@ make stop   # terminate
 | Variable | Component | Default | Description |
 | -------- | --------- | ------- | ----------- |
 | `VAR_KMS_KEY_ARN` | enclave | — | ARN of the KMS CMK for DEK wrapping |
+| `VAR_API_TOKEN_SIGN_PUBKEY` | enclave | — | Hex Ed25519 public key; fetched tokens must carry a signature from its (offline) private half |
 | `VAR_KMS_PROXY_PORT` | enclave + proxy | `8443` | vsock/TCP port for the KMS proxy |
 | `AWS_DEFAULT_REGION` | proxy | credential chain | AWS region for KMS calls |
 | `VAR_GATEWAY` | verifier | `http://127.0.0.1:8765` | Gateway URL |
@@ -193,7 +210,8 @@ make stop   # terminate
 | `make stop` | Terminate the running enclave |
 | `make logs` | Stream the enclave console |
 | `make pcr0` | Print PCR0 from the EIF |
-| `make provision-api-token` | Seal `VAR_API_TOKEN` for fetch-at-boot delivery (run once, or on rotation) |
+| `make gen-token-signing-key` | Generate the offline Ed25519 signing keypair (run once) |
+| `make provision-api-token` | Seal + sign `VAR_API_TOKEN` for fetch-at-boot delivery (run once, or on rotation) |
 | `make install-proxy` | Install and enable `var-kms-proxy.service` |
 | `make test` | `zig build test` + `pytest` for both Python suites |
 | `make clean` | Remove `zig-out/`, `zig-cache/`, and the EIF |

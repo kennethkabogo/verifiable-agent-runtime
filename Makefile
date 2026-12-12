@@ -9,6 +9,7 @@
 #   stop               terminate the running enclave
 #   logs               stream the enclave console
 #   pcr0               print the PCR0 measurement of the EIF (use after build-eif)
+#   gen-token-signing-key  generate the offline Ed25519 signing keypair (run once; see provision-api-token)
 #   provision-api-token  seal VAR_API_TOKEN for fetch-at-boot delivery (run once, or on rotation)
 #   install-proxy      install the KMS proxy on the host instance (sudo required)
 #   install-gateway-proxy  install the production gateway proxy on the host instance (sudo required)
@@ -36,6 +37,11 @@ EIF_PATH       ?= var.eif
 # (must match the ENV VAR_KMS_KEY_ARN baked into Dockerfile.nitro).
 VAR_KMS_KEY_ARN ?= arn:aws:kms:us-east-1:606670635504:key/308f77f2-2556-4f66-a7d5-39c6c40508d2
 
+# Path to the offline Ed25519 signing key from `make gen-token-signing-key`.
+# No default — this file must exist only on a machine you trust, never on
+# the host. Required by `make provision-api-token`.
+VAR_TOKEN_SIGNING_KEY_FILE ?=
+
 # Cloudflare Tunnel run token. Same sourcing pattern as VAR_API_TOKEN above:
 # read from SSM at install time, never written to a file you have to manage.
 CLOUDFLARE_TUNNEL_TOKEN ?= $(shell aws ssm get-parameter --name /var/gateway/cloudflare-tunnel-token --with-decryption --region $(AWS_DEFAULT_REGION) --query Parameter.Value --output text 2>/dev/null)
@@ -53,7 +59,7 @@ CLOUDFLARED_SHA256_amd64 ?= 55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca94
 CLOUDFLARED_SHA256_arm64 ?= 113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373
 
 # ──────────────────────────────────────────────────────────────────────────────
-.PHONY: all build build-eif create-ecr push-ecr run run-debug stop logs pcr0 run-bridge bench-enclave provision-api-token install-proxy install-gateway-proxy install-cloudflared install-health-check create-alarm test clean
+.PHONY: all build build-eif create-ecr push-ecr run run-debug stop logs pcr0 run-bridge bench-enclave gen-token-signing-key provision-api-token install-proxy install-gateway-proxy install-cloudflared install-health-check create-alarm test clean
 
 all: build
 
@@ -135,18 +141,29 @@ run-bridge:
 bench-enclave:
 	curl -s http://127.0.0.1:8765/benchmark | python3 -m json.tool
 
-# 8c. Seal VAR_API_TOKEN for fetch-at-boot delivery (run once, or on rotation).
-#     Reads the plaintext token from /var/gateway/api-token in SSM, seals it
-#     with VAR_KMS_KEY_ARN, and writes the result to /var/gateway/api-token-sealed
-#     in SSM. No image rebuild needed afterward — see tools/seal_api_token.py.
+# 8c. Generate the offline Ed25519 signing keypair (run ONCE, directly in your
+#     own terminal — never through an agent or CI, since the private key must
+#     never appear in a transcript or log). Prints the public key hex to bake
+#     into Dockerfile.nitro's VAR_API_TOKEN_SIGN_PUBKEY before the next build-eif.
+gen-token-signing-key:
+	@test -n "$(VAR_TOKEN_SIGNING_KEY_FILE)" || { echo "set VAR_TOKEN_SIGNING_KEY_FILE to where the private key should be written" >&2; exit 1; }
+	python3 tools/seal_api_token.py --genkey $(VAR_TOKEN_SIGNING_KEY_FILE)
+
+# 8d. Seal VAR_API_TOKEN for fetch-at-boot delivery (run once, or on rotation).
+#     Reads the plaintext token from /var/gateway/api-token in SSM, signs it
+#     with VAR_TOKEN_SIGNING_KEY_FILE, seals it with VAR_KMS_KEY_ARN, and
+#     writes the result to /var/gateway/api-token-sealed in SSM. No image
+#     rebuild needed afterward — see tools/seal_api_token.py.
 provision-api-token:
-	python3 tools/seal_api_token.py \
+	@test -n "$(VAR_TOKEN_SIGNING_KEY_FILE)" || { echo "set VAR_TOKEN_SIGNING_KEY_FILE (see 'make gen-token-signing-key')" >&2; exit 1; }
+	python3 tools/seal_api_token.py --seal \
 	  --key-id $(VAR_KMS_KEY_ARN) \
+	  --signing-key-file $(VAR_TOKEN_SIGNING_KEY_FILE) \
 	  --token-ssm-param /var/gateway/api-token \
 	  --out-ssm-param /var/gateway/api-token-sealed \
 	  --region $(AWS_DEFAULT_REGION)
 
-# 8d. Install the KMS proxy + enclave services on the parent EC2 instance (requires sudo)
+# 8e. Install the KMS proxy + enclave services on the parent EC2 instance (requires sudo)
 install-proxy:
 	sudo mkdir -p /opt/var
 	sudo cp src/host/proxy.py src/host/requirements.txt /opt/var/
@@ -166,7 +183,7 @@ install-proxy:
 	@echo "  sudo systemctl start var-enclave"
 	@echo "If /var/gateway/api-token-sealed wasn't in SSM yet, run 'make provision-api-token' first, then 'sudo systemctl restart var-kms-proxy'."
 
-# 8e. Install the production gateway proxy on the parent EC2 instance (requires sudo)
+# 8f. Install the production gateway proxy on the parent EC2 instance (requires sudo)
 #     Unlike `run-bridge` (dev/operator, manual, requires VAR_BRIDGE_DEV=1), this
 #     runs unattended under systemd. Binds 127.0.0.1:8765 only — a TLS-terminating
 #     reverse proxy for external traffic is separate, not-yet-built work.
