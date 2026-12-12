@@ -64,19 +64,29 @@ CLOUDFLARED_SHA256_arm64 ?= 113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b5
 all: build
 
 # 1. Build Zig binaries
-#    -Dwith-ghostty=false skips the optional high-fidelity VT dependency
-#    (ghostty-vt, and its own transitive deps vaxis/zigimg/uucode) — it's
-#    irrelevant to VAR-gateway/VAR's enclave use and not worth the extra
-#    fetches; matches the same flag the generic Dockerfile already uses.
+#    with-ghostty defaults to true (the real Ghostty VT state machine) — do
+#    NOT disable it for the enclave build. With it disabled, vt.zig's mock
+#    path makes digestState() return a constant [0xDD]*32 for every
+#    execution: evidence bundles still look structurally valid but carry no
+#    real L2 terminal state, defeating attestation's whole point. If the
+#    dependency fetch is flaky on a given network, retry it explicitly
+#    (`zig build --fetch`, a few times) rather than falling back to
+#    -Dwith-ghostty=false.
 build:
-	zig build -Doptimize=ReleaseSafe -Dwith-ghostty=false
+	zig build -Doptimize=ReleaseSafe
 
 # 2. Build EIF (build Zig binaries natively, then package into minimal Docker image)
 #    VAR_API_TOKEN is no longer baked in here — see `make provision-api-token`:
 #    the enclave fetches and decrypts it from the KMS proxy at boot instead,
 #    so rotating the token never requires rebuilding the EIF.
 build-eif:
-	zig build -Doptimize=ReleaseSafe -Dwith-ghostty=false
+	for i in 1 2 3 4 5; do \
+	  zig build --fetch && break; \
+	  [ "$$i" -eq 5 ] && exit 1; \
+	  echo "dependency fetch attempt $$i/5 failed -- retrying in 20s"; \
+	  sleep 20; \
+	done
+	zig build -Doptimize=ReleaseSafe
 	docker build -f Dockerfile.nitro -t var-enclave:$(IMAGE_TAG) .
 	nitro-cli build-enclave \
 	  --docker-uri   var-enclave:$(IMAGE_TAG) \
