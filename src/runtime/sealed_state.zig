@@ -958,6 +958,69 @@ pub fn unseal(allocator: std.mem.Allocator, blob: []const u8) !CapturedState {
     return deserialize(allocator, plaintext);
 }
 
+/// Encrypts an arbitrary byte slice using the same KMS-wrapped-DEK envelope
+/// as seal(), without going through CapturedState serialization. Used to
+/// deliver secrets (e.g. VAR_API_TOKEN) to the enclave at boot via the KMS
+/// proxy instead of baking them into the EIF — rotating the secret then
+/// becomes an SSM update instead of a rebuild (no PCR0 change).
+///
+/// Same wire format as seal(): sealed_dek_len(4) || sealed_dek(N) || nonce(12)
+/// || tag(16) || ciphertext(M). Caller owns the returned slice.
+pub fn sealBytes(allocator: std.mem.Allocator, plaintext: []const u8) ![]u8 {
+    var dek: [Aes256Gcm.key_length]u8 = undefined;
+    var nonce: [Aes256Gcm.nonce_length]u8 = undefined;
+    std.crypto.random.bytes(&dek);
+    std.crypto.random.bytes(&nonce);
+    defer std.crypto.secureZero(u8, &dek);
+
+    const ciphertext = try allocator.alloc(u8, plaintext.len);
+    defer allocator.free(ciphertext);
+    var tag: [Aes256Gcm.tag_length]u8 = undefined;
+    Aes256Gcm.encrypt(ciphertext, &tag, plaintext, "", nonce, dek);
+
+    const sealed_dek = try sealDek(allocator, dek);
+    defer allocator.free(sealed_dek);
+
+    const blob = try allocator.alloc(u8, 4 + sealed_dek.len + 12 + 16 + ciphertext.len);
+    var pos: usize = 0;
+    std.mem.writeInt(u32, blob[pos..][0..4], @intCast(sealed_dek.len), .little); pos += 4;
+    @memcpy(blob[pos..][0..sealed_dek.len], sealed_dek);                          pos += sealed_dek.len;
+    @memcpy(blob[pos..][0..12], &nonce);                                           pos += 12;
+    @memcpy(blob[pos..][0..16], &tag);                                             pos += 16;
+    @memcpy(blob[pos..][0..ciphertext.len], ciphertext);
+
+    return blob;
+}
+
+/// Decrypts a blob produced by sealBytes(). Caller owns the returned slice.
+pub fn unsealBytes(allocator: std.mem.Allocator, blob: []const u8) ![]u8 {
+    if (blob.len < MIN_BLOB) return error.BlobTooShort;
+
+    var pos: usize = 0;
+    const sealed_dek_len = std.mem.readInt(u32, blob[pos..][0..4], .little); pos += 4;
+    if (sealed_dek_len < MIN_SEALED_DEK_LEN) return error.SealedDekTooShort;
+    if (sealed_dek_len > MAX_SEALED_DEK_LEN) return error.SealedDekTooLarge;
+    if (pos + sealed_dek_len + 12 + 16 > blob.len) return error.BlobTooShort;
+    const sealed_dek = blob[pos..][0..sealed_dek_len]; pos += sealed_dek_len;
+    const nonce      = blob[pos..][0..12];              pos += 12;
+    const tag        = blob[pos..][0..16];              pos += 16;
+    const ciphertext = blob[pos..];
+
+    const dek = try unsealDek(allocator, sealed_dek);
+    defer std.crypto.secureZero(u8, @constCast(&dek));
+
+    const plaintext = try allocator.alloc(u8, ciphertext.len);
+    errdefer {
+        std.crypto.secureZero(u8, plaintext);
+        allocator.free(plaintext);
+    }
+
+    Aes256Gcm.decrypt(plaintext, ciphertext, tag.*, "", nonce.*, dek) catch
+        return error.DecryptionFailed;
+
+    return plaintext;
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -1153,4 +1216,42 @@ test "seal/unseal round-trip: sig_entries are preserved" {
     try std.testing.expectEqual(@as(usize, 2), restored.sig_entries.len);
     try std.testing.expectEqual(sig0, restored.sig_entries[0]);
     try std.testing.expectEqual(sig1, restored.sig_entries[1]);
+}
+
+test "sealBytes/unsealBytes round-trip: arbitrary plaintext" {
+    const allocator = std.testing.allocator;
+
+    const plaintext = "a-sample-bearer-token-value-1234567890";
+    const blob = try sealBytes(allocator, plaintext);
+    defer allocator.free(blob);
+
+    const restored = try unsealBytes(allocator, blob);
+    defer allocator.free(restored);
+
+    try std.testing.expectEqualStrings(plaintext, restored);
+}
+
+test "sealBytes/unsealBytes round-trip: empty plaintext" {
+    const allocator = std.testing.allocator;
+
+    const blob = try sealBytes(allocator, "");
+    defer allocator.free(blob);
+
+    const restored = try unsealBytes(allocator, blob);
+    defer allocator.free(restored);
+
+    try std.testing.expectEqual(@as(usize, 0), restored.len);
+}
+
+test "unsealBytes rejects a corrupted blob" {
+    const allocator = std.testing.allocator;
+
+    const blob = try sealBytes(allocator, "some-secret-token");
+    defer allocator.free(blob);
+
+    const tampered = try allocator.dupe(u8, blob);
+    defer allocator.free(tampered);
+    tampered[tampered.len - 1] ^= 0xFF; // flip a bit in the ciphertext
+
+    try std.testing.expectError(error.DecryptionFailed, unsealBytes(allocator, tampered));
 }

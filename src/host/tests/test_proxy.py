@@ -371,3 +371,41 @@ def test_socket_multiple_sequential_requests():
             _dec_body(base64.b64decode(enc["CiphertextBlob"])),
         )
         assert base64.b64decode(dec["Plaintext"]) == dek
+
+
+def test_handle_get_api_token_ciphertext_returns_loaded_blob():
+    sealed_blob = b"\x00" * 32 + b"sealed-bytes-stand-in"
+    original = proxy._api_token_ciphertext
+    proxy._api_token_ciphertext = sealed_blob
+    try:
+        resp_body = proxy._handle_get_api_token_ciphertext(None, b"{}")
+        result = json.loads(resp_body)
+        assert base64.b64decode(result["TokenCiphertext"]) == sealed_blob
+    finally:
+        proxy._api_token_ciphertext = original
+
+
+def test_handle_get_api_token_ciphertext_empty_when_unprovisioned():
+    original = proxy._api_token_ciphertext
+    proxy._api_token_ciphertext = b""
+    try:
+        resp_body = proxy._handle_get_api_token_ciphertext(None, b"{}")
+        result = json.loads(resp_body)
+        assert result["TokenCiphertext"] == ""
+    finally:
+        proxy._api_token_ciphertext = original
+
+
+@mock_aws
+def test_socket_get_api_token_ciphertext_round_trip():
+    """Enclave-facing target must be reachable end-to-end over the socket layer."""
+    kms = boto3.client("kms", region_name="us-east-1")
+    sealed_blob = b"\x01" * 48
+    original = proxy._api_token_ciphertext
+    proxy._api_token_ciphertext = sealed_blob
+    try:
+        srv = _ProxyServer(kms)
+        result = srv.request_json("VARService.GetApiTokenCiphertext", b"{}")
+        assert base64.b64decode(result["TokenCiphertext"]) == sealed_blob
+    finally:
+        proxy._api_token_ciphertext = original

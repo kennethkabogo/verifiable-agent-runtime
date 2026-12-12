@@ -55,7 +55,8 @@ WorkingDirectory=/opt/var
 ExecStart=/usr/bin/python3 /opt/var/proxy.py \
     --vsock \
     --port 8443 \
-    --resume-state-file /var/lib/var/resume.bin
+    --resume-state-file /var/lib/var/resume.bin \
+    --api-token-ciphertext-file /var/lib/var/api-token.sealed
 
 # Restart policy: back off on repeated failures so we don't spam KMS/IMDS.
 Restart=on-failure

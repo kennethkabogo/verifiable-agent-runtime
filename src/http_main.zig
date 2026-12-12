@@ -94,6 +94,88 @@ fn fetchProxyResumeState(allocator: std.mem.Allocator) ?[]u8 {
     return out;
 }
 
+/// Fetch and decrypt VAR_API_TOKEN from the KMS proxy at startup.
+///
+/// Mirrors fetchProxyResumeState's delivery mechanism (VARService.* over the
+/// same vsock/KMS-proxy channel) but for the gateway's own bearer token
+/// instead of hibernate/resume state: VARService.GetApiTokenCiphertext
+/// returns an opaque blob sealed with sealed_state.sealBytes() at
+/// provisioning time (see tools/seal_api_token.py), which this function
+/// unseals via the same attestation-gated kms:Decrypt recipient flow used
+/// for resume state. This lets the token live only in enclave memory at
+/// runtime — never baked into the EIF — so rotating it is an SSM update,
+/// not an image rebuild (no PCR0 change, no re-entry in
+/// authorized-pcr-values.json).
+///
+/// Returns an allocated byte slice (caller must secureZero + free) or null if:
+///   • the proxy is not running (connection refused)
+///   • the proxy has no sealed token provisioned (empty TokenCiphertext field)
+///   • any parse, decode, or decrypt error occurs
+/// Null means "fall back to the VAR_API_TOKEN env var" — not an error, so the
+/// plain-Docker/simulation dev path (QUICKSTART Option B) keeps working.
+fn fetchProxyApiToken(allocator: std.mem.Allocator) ?[]u8 {
+    const port_str = std.posix.getenv("VAR_KMS_PROXY_PORT") orelse "8443";
+    const port = std.fmt.parseInt(u16, port_str, 10) catch 8443;
+
+    var conn = VsockHandler.connect(allocator, VsockHandler.VMADDR_CID_HOST, port) catch return null;
+    defer conn.close();
+
+    const body = "{}";
+    const request = std.fmt.allocPrint(
+        allocator,
+        "POST / HTTP/1.0\r\n" ++
+            "Content-Type: application/x-amz-json-1.1\r\n" ++
+            "X-Amz-Target: VARService.GetApiTokenCiphertext\r\n" ++
+            "Content-Length: {d}\r\n" ++
+            "\r\n" ++
+            "{s}",
+        .{ body.len, body },
+    ) catch return null;
+    defer allocator.free(request);
+
+    _ = conn.send(request) catch return null;
+
+    var resp_buf = allocator.alloc(u8, 32768) catch return null;
+    defer allocator.free(resp_buf);
+    var total: usize = 0;
+    while (total < resp_buf.len) {
+        const n = conn.receive(resp_buf[total..]) catch break;
+        if (n == 0) break;
+        total += n;
+    }
+
+    if (total < 12) return null;
+    if (!std.mem.startsWith(u8, resp_buf[0..total], "HTTP/1.") or resp_buf[9] != '2') return null;
+
+    const sep = std.mem.indexOf(u8, resp_buf[0..total], "\r\n\r\n") orelse return null;
+    const resp_body = resp_buf[sep + 4 .. total];
+
+    // Minimal JSON extract for "TokenCiphertext": "<base64>" — no allocations needed.
+    const key = "\"TokenCiphertext\"";
+    const key_pos = std.mem.indexOf(u8, resp_body, key) orelse return null;
+    var rest: []const u8 = resp_body[key_pos + key.len ..];
+    rest = std.mem.trimLeft(u8, rest, " \t\r\n:");
+    if (rest.len == 0 or rest[0] != '"') return null;
+    rest = rest[1..];
+    const end = std.mem.indexOfScalar(u8, rest, '"') orelse return null;
+    const b64 = rest[0..end];
+    if (b64.len == 0) return null; // not yet provisioned — fall back to env
+
+    const dec = std.base64.standard.Decoder;
+    const ct_len = dec.calcSizeForSlice(b64) catch return null;
+    const ciphertext = allocator.alloc(u8, ct_len) catch return null;
+    defer {
+        std.crypto.secureZero(u8, ciphertext);
+        allocator.free(ciphertext);
+    }
+    dec.decode(ciphertext, b64) catch return null;
+
+    return sealed_state.unsealBytes(allocator, ciphertext) catch |err| {
+        std.log.err("[VAR-gateway] API token unseal failed: {}", .{err});
+        return null;
+    };
+}
+
 /// Signal handler: requests a clean shutdown so the serve loop exits on the
 /// next accept() interruption, allowing `defer vault.deinit()` to wipe secrets.
 fn handleShutdown(sig: c_int) callconv(.c) void {
@@ -198,7 +280,15 @@ pub fn main() !void {
     const host = std.posix.getenv("VAR_HOST") orelse "127.0.0.1";
     const port_str = std.posix.getenv("VAR_PORT") orelse "8765";
     const port = std.fmt.parseInt(u16, port_str, 10) catch 8765;
-    const api_token = std.posix.getenv("VAR_API_TOKEN");
+
+    // Fetch-at-boot takes precedence over the env var: on real Nitro hardware
+    // the proxy serves the sealed token (see fetchProxyApiToken's doc comment),
+    // so the token itself never needs to be baked into the EIF. The env var
+    // remains the dev/simulation fallback (QUICKSTART Option B: plain Docker).
+    const proxy_api_token: ?[]u8 = fetchProxyApiToken(allocator);
+    defer if (proxy_api_token) |t| { std.crypto.secureZero(u8, t); allocator.free(t); };
+    const api_token: ?[]const u8 = proxy_api_token orelse std.posix.getenv("VAR_API_TOKEN");
+
     const is_loopback = std.mem.eql(u8, host, "127.0.0.1") or std.mem.eql(u8, host, "::1");
     if (api_token == null) {
         // Real Nitro hardware always binds loopback (vsock-loopback is the only

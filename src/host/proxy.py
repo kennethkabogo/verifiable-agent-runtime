@@ -12,11 +12,21 @@ The enclave has no direct network access.  This proxy:
   4. Returns an HTTP/1.0 response the enclave can parse.
 
 Supported X-Amz-Target values:
-  TrentService.Encrypt  →  kms:Encrypt
-  TrentService.Decrypt  →  kms:Decrypt   (passes Recipient field through when
-                                           present; KMS returns
-                                           CiphertextForRecipient so this proxy
-                                           never sees the plaintext DEK)
+  TrentService.Encrypt              →  kms:Encrypt
+  TrentService.Decrypt               →  kms:Decrypt  (passes Recipient field through
+                                                        when present; KMS returns
+                                                        CiphertextForRecipient so this
+                                                        proxy never sees the plaintext DEK)
+  VARService.GetResumeState          →  serves the sealed hibernate/resume blob loaded
+                                          at startup via --resume-state-file
+  VARService.GetApiTokenCiphertext   →  serves the sealed VAR_API_TOKEN blob loaded at
+                                          startup via --api-token-ciphertext-file (see
+                                          tools/seal_api_token.py for how it's produced).
+                                          Same "opaque blob, proxy never sees plaintext"
+                                          property as resume state: this ciphertext was
+                                          produced by sealed_state.sealBytes() and can
+                                          only be unsealed by an enclave whose PCR0
+                                          matches the KMS key policy's condition.
 
 Environment variables:
   VAR_KMS_PROXY_PORT   listen port (default 8443; must match enclave setting)
@@ -55,6 +65,12 @@ MAX_REQUEST_BYTES = 64 * 1024  # 64 KiB
 # VARService.GetResumeState request so the EIF/PCR0 does not need to change
 # between sessions.
 _resume_state: bytes = b""
+
+# Sealed VAR_API_TOKEN blob, loaded at startup via --api-token-ciphertext-file.
+# Produced once by tools/seal_api_token.py and served to the enclave on every
+# VARService.GetApiTokenCiphertext request so the token never has to be baked
+# into the EIF (see http_main.zig's fetchProxyApiToken for the enclave side).
+_api_token_ciphertext: bytes = b""
 
 
 # ---------------------------------------------------------------------------
@@ -182,10 +198,19 @@ def _handle_get_resume_state(_kms, _body_bytes: bytes) -> bytes:
     return json.dumps(result).encode()
 
 
+def _handle_get_api_token_ciphertext(_kms, _body_bytes: bytes) -> bytes:
+    result = {
+        "TokenCiphertext": base64.b64encode(_api_token_ciphertext).decode()
+        if _api_token_ciphertext else ""
+    }
+    return json.dumps(result).encode()
+
+
 _HANDLERS = {
     "TrentService.Encrypt": _handle_encrypt,
     "TrentService.Decrypt": _handle_decrypt,
     "VARService.GetResumeState": _handle_get_resume_state,
+    "VARService.GetApiTokenCiphertext": _handle_get_api_token_ciphertext,
 }
 
 
@@ -270,6 +295,13 @@ def main():
              "POST /hibernate; served to the enclave at startup via "
              "VARService.GetResumeState so PCR0 stays stable across resumes",
     )
+    parser.add_argument(
+        "--api-token-ciphertext-file", metavar="PATH",
+        help="path to a file containing the raw sealed VAR_API_TOKEN blob produced "
+             "by tools/seal_api_token.py; served to the enclave at startup via "
+             "VARService.GetApiTokenCiphertext so the token never has to be baked "
+             "into the EIF",
+    )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
 
@@ -286,6 +318,22 @@ def main():
             LOG.info("resume state loaded from %s (%d bytes)", args.resume_state_file, len(_resume_state))
         except FileNotFoundError:
             LOG.info("no resume state at %s, starting fresh", args.resume_state_file)
+
+    if args.api_token_ciphertext_file:
+        global _api_token_ciphertext
+        try:
+            with open(args.api_token_ciphertext_file, "rb") as f:
+                _api_token_ciphertext = f.read()
+            LOG.info(
+                "API token ciphertext loaded from %s (%d bytes)",
+                args.api_token_ciphertext_file, len(_api_token_ciphertext),
+            )
+        except FileNotFoundError:
+            LOG.warning(
+                "no API token ciphertext at %s — the enclave will fall back to "
+                "VAR_API_TOKEN env var (dev/simulation only)",
+                args.api_token_ciphertext_file,
+            )
 
     kms_kwargs = {}
     if args.region:

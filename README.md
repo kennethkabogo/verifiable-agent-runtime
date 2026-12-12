@@ -138,7 +138,18 @@ aws kms put-key-policy \
   --policy file://infra/kms-key-policy.json
 ```
 
-### 3. Install the host-side proxy
+### 3. Provision the API token
+
+VAR_API_TOKEN is not baked into the EIF — the enclave fetches and decrypts
+it from the KMS proxy at boot (see `fetchProxyApiToken` in `src/http_main.zig`),
+so rotating it later is an SSM update, not a rebuild. Seal it once (or on
+rotation), from a plaintext token already in SSM at `/var/gateway/api-token`:
+
+```bash
+make provision-api-token
+```
+
+### 4. Install the host-side proxy
 
 ```bash
 make install-proxy
@@ -152,7 +163,7 @@ sudo systemctl edit var-kms-proxy
 sudo systemctl restart var-kms-proxy
 ```
 
-### 4. Run the enclave
+### 5. Run the enclave
 
 ```bash
 ENCLAVE_MEMORY=1024 ENCLAVE_CPUS=2 make run
@@ -182,6 +193,7 @@ make stop   # terminate
 | `make stop` | Terminate the running enclave |
 | `make logs` | Stream the enclave console |
 | `make pcr0` | Print PCR0 from the EIF |
+| `make provision-api-token` | Seal `VAR_API_TOKEN` for fetch-at-boot delivery (run once, or on rotation) |
 | `make install-proxy` | Install and enable `var-kms-proxy.service` |
 | `make test` | `zig build test` + `pytest` for both Python suites |
 | `make clean` | Remove `zig-out/`, `zig-cache/`, and the EIF |
