@@ -1,0 +1,29 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadGatewayApiToken",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:us-east-1:606670635504:parameter/var/gateway/api-token"
+    },
+    {
+      "Sid": "ReadCloudflareTunnelToken",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:us-east-1:606670635504:parameter/var/gateway/cloudflare-tunnel-token"
+    },
+    {
+      "Sid": "ReadSealedApiToken",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:us-east-1:606670635504:parameter/var/gateway/api-token-sealed"
+    },
+    {
+      "Sid": "DecryptSsmDefaultKey",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "arn:aws:kms:us-east-1:606670635504:alias/aws/ssm"
+    }
+  ]
+}

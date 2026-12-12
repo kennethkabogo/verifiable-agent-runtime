@@ -186,7 +186,11 @@ install-proxy:
 	sudo pip3 install --quiet -r /opt/var/requirements.txt
 	sudo useradd --system --no-create-home var-proxy 2>/dev/null || true
 	sudo install -d -m 0755 /var/lib/var
-	@sudo sh -c 'umask 077; aws ssm get-parameter --name /var/gateway/api-token-sealed --with-decryption --region $(AWS_DEFAULT_REGION) --query Parameter.Value --output text 2>/dev/null | base64 -d > /var/lib/var/api-token.sealed' || true
+	# umask 022 (not 077): var-kms-proxy runs as the unprivileged var-proxy
+	# user and must be able to read this file. It's ciphertext -- its
+	# confidentiality comes from kms:Decrypt's PCR0 attestation gate, not
+	# from file permissions -- so world-readable is fine, same as resume.bin.
+	@sudo sh -c 'umask 022; aws ssm get-parameter --name /var/gateway/api-token-sealed --with-decryption --region $(AWS_DEFAULT_REGION) --query Parameter.Value --output text 2>/dev/null | base64 -d > /var/lib/var/api-token.sealed' || true
 	sudo cp src/host/var-kms-proxy.service /etc/systemd/system/
 	sudo cp src/host/var-enclave.service   /etc/systemd/system/
 	sudo systemctl daemon-reload

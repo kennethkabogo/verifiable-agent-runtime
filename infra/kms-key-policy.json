@@ -79,6 +79,15 @@
       "Resource": "*"
     },
     {
+      "Sid": "AllowEncryptForTokenProvisioning",
+      "Effect": "Allow",
+      "Principal": {
+        "AWS": "arn:aws:iam::606670635504:user/var-cli-user"
+      },
+      "Action": "kms:Encrypt",
+      "Resource": "*"
+    },
+    {
       "Sid": "AllowDecryptOnlyFromVerifiedEnclave",
       "Effect": "Allow",
       "Principal": {
@@ -88,9 +97,9 @@
       "Resource": "*",
       "Condition": {
         "StringEqualsIgnoreCase": {
-          "kms:RecipientAttestation:PCR0": "2856090c98c3bc6653bec9faf90aab1be47d43ead96d66d26dece835052aaaa7b619629464be25fa1f90128eb6fc1808",
+          "kms:RecipientAttestation:PCR0": "d1ec4511ac13ae6754f8d2707b9cb577a5327dce92749357a13942d440033021a0c83dfe96a32ca1e2fac37b0672d5fd",
           "kms:RecipientAttestation:PCR1": "4b4d5b3661b3efc12920900c80e126e4ce783c522de6c02a2a5bf7af3a2b9327b86776f188e4be1c1c404a129dbda493",
-          "kms:RecipientAttestation:PCR2": "a617112ad51c62b0c357b1ef97bb7add9fb085ffba06e1e1b72d0ce244249dca857270797fce4cbf16c9f57b074187bf"
+          "kms:RecipientAttestation:PCR2": "81f11325f055a6be3001d15880d1e5fd0c87215c141e333c0bc3348a41bdc023b32a0168e5b83a438ff38e6eb1297198"
         }
       }
     },
@@ -102,7 +111,7 @@
       "Resource": "*",
       "Condition": {
         "StringNotEqualsIgnoreCase": {
-          "kms:RecipientAttestation:PCR0": "2856090c98c3bc6653bec9faf90aab1be47d43ead96d66d26dece835052aaaa7b619629464be25fa1f90128eb6fc1808"
+          "kms:RecipientAttestation:PCR0": "d1ec4511ac13ae6754f8d2707b9cb577a5327dce92749357a13942d440033021a0c83dfe96a32ca1e2fac37b0672d5fd"
         }
       }
     }
