@@ -25,6 +25,17 @@
       "pcr2": "a617112ad51c62b0c357b1ef97bb7add9fb085ffba06e1e1b72d0ce244249dca857270797fce4cbf16c9f57b074187bf",
       "authorized_by": "kennethkabogo",
       "policy_change_event": null
+    },
+    {
+      "authorized_at": "2026-12-12",
+      "git_tag": "nitro-eif-2026-12-12",
+      "git_commit": "03cc4998a90a492dc36480575be317b4a4220186",
+      "description": "Supersedes the previous entry. Rolls out Option B: VAR_API_TOKEN is no longer baked into the image at build time (removed from Dockerfile.nitro); VAR-gateway fetches the sealed, Ed25519-signed token from the KMS proxy at boot instead (fetchProxyApiToken in src/http_main.zig, VARService.GetApiTokenCiphertext in src/host/proxy.py, tools/seal_api_token.py for provisioning). Closes a real gap: kms:Encrypt on this key was available to the EC2 instance role for resume-state sealing, so without a signature a compromised host could have minted its own accepted token; VAR_API_TOKEN_SIGN_PUBKEY (baked into the image, offline-held private half) closes that. Known accepted residual gap: no anti-replay/rollback of an old validly-signed token (would need either a value baked into the EIF, defeating rotate-without-rebuild, or a real attested external counter -- deferred). CAUGHT DURING ROLLOUT: an earlier attempt disabled the ghostty VT dependency (-Dwith-ghostty=false) to work around a transient network fetch failure during this same build, which would have silently made vt.zig's digestState() return a constant [0xDD]*32 for every execution -- evidence bundles looking structurally valid but carrying no real L2 terminal state. Caught by background security review before deployment; fixed by retrying the fetch instead (same pattern as the repo's Dockerfile) -- PCR0/2 below are from the corrected build with the real VT state machine. Also fixed during this rollout: var-cli-user had no kms:Encrypt grant for provisioning (added AllowEncryptForTokenProvisioning, Encrypt-only, to kms-key-policy.json); the EC2 instance role had no ssm:GetParameter grant for /var/gateway/api-token-sealed (added ReadSealedApiToken to the var-gateway-token-read inline policy, newly checked into infra/iam-instance-role-token-read-policy.json); install-proxy's SSM fetch used umask 077, leaving the sealed-token file unreadable by the unprivileged var-proxy user that var-kms-proxy runs as (switched to umask 022, matching resume.bin's existing convention). Verified end-to-end on real hardware after all fixes: proxy logs show GetResumeState -> Decrypt -> GetApiTokenCiphertext -> Decrypt all succeeding, local and external (https://gateway.varprotocol.com/health) health checks both return 200.",
+      "pcr0": "d1ec4511ac13ae6754f8d2707b9cb577a5327dce92749357a13942d440033021a0c83dfe96a32ca1e2fac37b0672d5fd",
+      "pcr1": "4b4d5b3661b3efc12920900c80e126e4ce783c522de6c02a2a5bf7af3a2b9327b86776f188e4be1c1c404a129dbda493",
+      "pcr2": "81f11325f055a6be3001d15880d1e5fd0c87215c141e333c0bc3348a41bdc023b32a0168e5b83a438ff38e6eb1297198",
+      "authorized_by": "kennethkabogo",
+      "policy_change_event": null
     }
   ]
 }
